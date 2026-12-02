@@ -65,8 +65,9 @@ once('    private var v84WarmOverlapAtRoute=false',
 once('        v84WarmOverlapAtRoute=ocrWarmBusyV66',
      '''        v87ThermalAtImage=v87Thermal()
         v84WarmOverlapAtRoute=ocrWarmBusyV66''')
-once('            appendLine("RESUMO")\n', '''            appendLine("V87 S24 OCR | executor=DEDICATED | thermalInicio="+v87ThermalAtImage+" | thermalFim="+v87Thermal()+" | ultimoWorker="+v87OcrWorkerReport)
-            appendLine("RESUMO")
+# The textual report also contains RESUMO; use the unique image A/B line.
+anchor='            appendLine("V84 AB | solicitado="+v84Requested+" | usado="+v82DecodeMode+" | fd="+v82FdMs+"ms | stream="+v82StreamMs+"ms")\n'
+once(anchor,anchor+'''            appendLine("V87 S24 OCR | executor=DEDICATED | thermalInicio="+v87ThermalAtImage+" | thermalFim="+v87Thermal()+" | ultimoWorker="+v87OcrWorkerReport)
 ''')
 for marker in ["UltraThinProofV80.accept(route,screenItems)","ModalFilter.filter(","V69 GRUPO FECHADO","hasExactNativeRouteProofV70(","isFeuRosaRowV684","readMediaOriginalFull(media)","verifySendResult(route, 0, 0)","V84 AB"]:
     assert marker in s,marker

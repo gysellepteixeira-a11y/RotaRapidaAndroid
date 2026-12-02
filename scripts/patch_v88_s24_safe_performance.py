@@ -41,12 +41,12 @@ s=s[:a]+block+s[z:]
 # Session state only accessed by the dedicated executor worker.
 s=once(s,'    @Volatile private var v87OcrWorkerReport="NOT_RUN"\n','''    @Volatile private var v87OcrWorkerReport="NOT_RUN"
     @Volatile private var v88HintState="NOT_RUN"
-    private var v88HintSession: android.os.PerformanceHintManager.Session?=null
-    private var v88HintUnsupported=false
+    private val v88HintSession=ThreadLocal<android.os.PerformanceHintManager.Session?>()
+    @Volatile private var v88HintUnsupported=false
 
     private fun v88CloseHint() {
-        try { v88HintSession?.close() } catch (_: Exception) {}
-        v88HintSession=null
+        try { v88HintSession.get()?.close() } catch (_: Exception) {}
+        v88HintSession.remove()
     }
 
     private fun v88BeginHint() {
@@ -59,12 +59,13 @@ s=once(s,'    @Volatile private var v87OcrWorkerReport="NOT_RUN"\n','''    @Vola
             v88HintState="THERMAL_SKIP"
             return
         }
-        if(v88HintSession!=null) return
+        if(v88HintSession.get()!=null) return
         try {
             val manager=getSystemService(android.os.PerformanceHintManager::class.java)
-            v88HintSession=manager?.createHintSession(
+            val session=manager?.createHintSession(
                 intArrayOf(android.os.Process.myPid(),android.os.Process.myTid()),50_000_000L)
-            if(v88HintSession==null) {
+            v88HintSession.set(session)
+            if(session==null) {
                 v88HintUnsupported=true
                 v88HintState="UNAVAILABLE"
             } else {
@@ -89,7 +90,7 @@ s=once(s,'''            try {
             } finally {
                 if(android.os.Build.VERSION.SDK_INT>=31) {
                     try {
-                        v88HintSession?.reportActualWorkDuration((System.nanoTime()-v88At).coerceAtLeast(1L))
+                        v88HintSession.get()?.reportActualWorkDuration((System.nanoTime()-v88At).coerceAtLeast(1L))
                     } catch (_: Exception) {
                         v88CloseHint()
                         v88HintUnsupported=true
@@ -104,9 +105,10 @@ s=once(s,'            appendLine("V87 S24 OCR | executor=DEDICATED | thermalInic
 ''')
 # The earlier CI tests require the original public Feu Rosa guard and the
 # original matcher in other paths. Preserve both, plus all original fallbacks.
-for marker in ["UltraThinProofV80.accept(route,screenItems)","ModalFilter.filter(","V69 GRUPO FECHADO","hasExactNativeRouteProofV70(","isFeuRosaRowV684","readMediaOriginalFull(media)","readDenseCageOnly(","verifySendResult(route, 0, 0)","V84 AB"]:
+for marker in ["UltraThinProofV80.accept(route,screenItems)","ModalFilter.filter(","V69 GRUPO FECHADO","hasExactNativeRouteProofV70(","isFeuRosaNormalizedV684","readMediaOriginalFull(media)","readDenseCageOnly(","verifySendResult(route, 0, 0)","V84 AB"]:
     assert marker in s,marker
 assert "sendSmsOnlyV664(" not in s
+assert "fun isFeuRosaRowV684(" in t
 p.write_text(s,encoding="utf-8")
 q.write_text(t,encoding="utf-8")
 g=Path("app/build.gradle.kts")

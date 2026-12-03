@@ -83,6 +83,7 @@ mapping={
     'readMediaOriginalFull': 'RR92_OCR_FULL',
     'warmUpRecognizer': 'RR92_OCR_WARM',
     'keepOcrEngineWarm': 'RR92_OCR_WARM',
+    'runOcrWarmV66': 'RR92_OCR_WARM',
     'readDenseFullFallback': 'RR92_OCR_FULL',
 }
 changes=[]

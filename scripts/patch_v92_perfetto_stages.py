@@ -82,6 +82,7 @@ mapping={
     'readMediaUltraThinV59': 'RR92_OCR_ULTRA',
     'readMediaOriginalFull': 'RR92_OCR_FULL',
     'warmUpRecognizer': 'RR92_OCR_WARM',
+    'keepOcrEngineWarm': 'RR92_OCR_WARM',
     'readDenseFullFallback': 'RR92_OCR_FULL',
 }
 changes=[]

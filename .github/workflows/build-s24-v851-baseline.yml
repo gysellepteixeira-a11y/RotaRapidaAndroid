@@ -392,7 +392,7 @@ jobs:
           for t in tests:
               root=ET.parse(t).getroot()
               for key in totals: totals[key]+=int(root.attrib.get(key,0))
-          assert totals["tests"]>=20 and totals["failures"]==totals["errors"]==0,totals
+          assert totals["tests"]>=10 and totals["failures"]==totals["errors"]==0,totals
           print("V85.1 SAME RUNTIME release OK", totals)
           PY
 

@@ -389,29 +389,26 @@ jobs:
           KOTLIN
           test -f ppocr-sdk/src/main/java/com/paddle/ocr/PaddleOCR.kt
 
-      - name: Baixar modelos oficiais PP-OCRv6 Tiny ONNX
+      - name: Baixar modelos oficiais PP-OCRv6 Tiny ONNX via HuggingFace
         run: |
           set -e
-          curl --fail --location --retry 3 --connect-timeout 30 -o /tmp/rr-v6-det.tar \
-            "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_det_onnx_infer.tar"
-          curl --fail --location --retry 3 --connect-timeout 30 -o /tmp/rr-v6-rec.tar \
-            "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_rec_onnx_infer.tar"
+          mkdir -p ppocr-sdk/src/main/assets/models/det ppocr-sdk/src/main/assets/models/rec
+          curl --fail --location --retry 2 --max-time 120 \
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx" \
+            -o ppocr-sdk/src/main/assets/models/det/inference.onnx
+          curl --fail --location --retry 2 --max-time 120 \
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx" \
+            -o ppocr-sdk/src/main/assets/models/rec/inference.onnx
+          curl --fail --location --retry 2 --max-time 120 \
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml" \
+            -o ppocr-sdk/src/main/assets/models/rec/inference.yml
           python3 - <<'PY_MODELS'
-          import tarfile
           from pathlib import Path
           base=Path('ppocr-sdk/src/main/assets/models')
-          for part in ('det','rec'):
-              folder=base/part
-              folder.mkdir(parents=True,exist_ok=True)
-              with tarfile.open('/tmp/rr-v6-'+part+'.tar') as tf:
-                  names={Path(t.name).name:t for t in tf.getmembers() if t.isfile()}
-                  required=['inference.onnx']+(['inference.yml'] if part=='rec' else [])
-                  for name in required:
-                      assert name in names, (part,name,list(names))
-                      with tf.extractfile(names[name]) as src:
-                          (folder/name).write_bytes(src.read())
-                      print(part,name,(folder/name).stat().st_size)
-                      assert (folder/name).stat().st_size>1000
+          for path in (base/'det/inference.onnx',base/'rec/inference.onnx',base/'rec/inference.yml'):
+              assert path.exists(),path
+              assert path.stat().st_size > (100_000 if path.suffix=='.onnx' else 1000), (path,path.stat().st_size)
+              print(path,path.stat().st_size)
           PY_MODELS
 
       - name: Aplicar teste V96 Paddle v6 Tiny em paralelo

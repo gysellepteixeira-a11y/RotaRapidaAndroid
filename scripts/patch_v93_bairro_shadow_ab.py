@@ -74,19 +74,20 @@ helper='''    private var v93DenseCounter = 0
         var scaled: Bitmap? = null
         val prepAt = SystemClock.elapsedRealtime()
         try {
-            scaled = Bitmap.createScaledBitmap(source, width, height, true)
+            val shadowBitmap = Bitmap.createScaledBitmap(source, width, height, true)
+            scaled = shadowBitmap
             val prepMs = SystemClock.elapsedRealtime() - prepAt
             try { source.recycle() } catch (_: Throwable) {}
-            val input = InputImage.fromBitmap(scaled, 0)
-            val originalLines = baseline.split("\\\\n").map { RouteParser.normalize(it) }
+            val input = InputImage.fromBitmap(shadowBitmap, 0)
+            val originalLines = baseline.split("\\n").map { RouteParser.normalize(it) }
                 .filter { it.length >= 4 }.toSet()
-            val activeBitmap = scaled
+            val activeBitmap = shadowBitmap
             val at = SystemClock.elapsedRealtime()
             recognizer.process(input).addOnCompleteListener { alternative ->
                 val ms = SystemClock.elapsedRealtime()-at
                 try {
                     val altText = if (alternative.isSuccessful) alternative.result.text else ""
-                    val altLines = altText.split("\\\\n").map { RouteParser.normalize(it) }
+                    val altLines = altText.split("\\n").map { RouteParser.normalize(it) }
                         .filter { it.length >= 4 }.toSet()
                     val retained = originalLines.intersect(altLines).size
                     android.util.Log.i("RR93_SHADOW",

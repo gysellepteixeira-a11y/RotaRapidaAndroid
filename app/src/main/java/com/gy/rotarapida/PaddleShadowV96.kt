@@ -7,7 +7,6 @@ import android.util.Log
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
 import com.paddle.ocr.EngineConfig
-import com.paddle.ocr.util.OpenCVUtils
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,7 +37,14 @@ internal class PaddleShadowV96(private val app: Context) {
                     val initializedAt = SystemClock.elapsedRealtime()
                     if (engine == null && !initFailed) {
                         try {
-                            require(OpenCVUtils.init(app)) { "OpenCV nao inicializou" }
+                            // QuickBird OpenCV 4.5.3.0 is recommended over 4.5.3
+                            // due to Android runtime issues; log its actual result.
+                            val opencvStart = SystemClock.elapsedRealtime()
+                            val nativeReady = org.opencv.android.OpenCVLoader.initDebug()
+                            Log.i("RR96_PADDLE", "V96.1 PADDLE | opencvInit="+nativeReady+
+                                " | opencvMs="+(SystemClock.elapsedRealtime()-opencvStart)+
+                                " | abi="+android.os.Build.SUPPORTED_ABIS.joinToString(","))
+                            require(nativeReady) { "OpenCVLoader.initDebug retornou false" }
                             engine = runBlocking {
                                 PaddleOCR.create(
                                     app,

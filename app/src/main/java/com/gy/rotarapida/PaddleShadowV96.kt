@@ -3,6 +3,7 @@ package com.gy.rotarapida
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.os.Build
 import android.util.Log
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
@@ -43,7 +44,7 @@ internal class PaddleShadowV96(private val app: Context) {
                             val nativeReady = org.opencv.android.OpenCVLoader.initDebug()
                             Log.i("RR96_PADDLE", "V96.1 PADDLE | opencvInit="+nativeReady+
                                 " | opencvMs="+(SystemClock.elapsedRealtime()-opencvStart)+
-                                " | abi="+android.os.Build.SUPPORTED_ABIS.joinToString(","))
+                                " | abi="+Build.SUPPORTED_ABIS.joinToString(","))
                             require(nativeReady) { "OpenCVLoader.initDebug retornou false" }
                             engine = runBlocking {
                                 PaddleOCR.create(

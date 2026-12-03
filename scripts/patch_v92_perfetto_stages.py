@@ -85,14 +85,16 @@ mapping={
     'keepOcrEngineWarm': 'RR92_OCR_WARM',
     'runOcrWarmV66': 'RR92_OCR_WARM',
     'readDenseFullFallback': 'RR92_OCR_FULL',
+    'readMediaEnhanced': 'RR92_OCR_ENHANCED',
 }
 changes=[]
 for pos in call_positions:
     owners=[m.group(1) for m in function_matches if m.start()<pos]
     assert owners
     owner=owners[-1]
-    assert owner in mapping, ('Unexpected OCR owner',owner)
-    changes.append((pos,owner,mapping[owner]))
+    label=mapping.get(owner, 'RR92_OCR_OTHER')
+    if owner not in mapping: print('WARN: additional OCR owner:',owner)
+    changes.append((pos,owner,label))
 print('V92 OCR sites:',[(owner,label) for _,owner,label in changes])
 assert {'RR92_OCR_BAIRRO','RR92_OCR_GAIOLA','RR92_OCR_ULTRA','RR92_OCR_FULL'} <= {x[2] for x in changes}
 # Replacement is length-different: work backward in source.

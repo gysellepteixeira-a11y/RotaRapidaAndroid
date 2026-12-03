@@ -28,7 +28,7 @@ s=once(s,"    private var v91SourceWidth = 0\n",'''    private var v94VisualSamp
     // V94: no recognition result from here is used for navigation or sending.
     private fun runVisualShadowV94(sample: Bitmap, copyMs: Long) {
         try {
-            if (processing || !Prefs.isEnabled(this) || !Prefs.searchArmed(this)) {
+            if (processing) {
                 android.util.Log.i("RR94_VISUAL", "V94 VISUAL | pulado=OCUPADO_OU_DESARMADO")
                 return
             }

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
 import android.accessibilityservice.AccessibilityService.ScreenshotResult
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
@@ -60,6 +61,131 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
     private var lastSentSignature = ""
     private var lastSentAt = 0L
     private var currentStartedAt = 0L
+
+    // ================= DIAGNÓSTICO V85.1 (R4.4) =================
+    // Estado exclusivo de diagnóstico, serializado na main thread via diagRun.
+    // Não altera lógica funcional, delays, retries, timeouts, OCR ou envio.
+    private var diagCycle = 0L
+    private val diagSessions = HashMap<Long, DiagSession>()
+    private var diagCurrentSession = 0L
+
+    private fun diagRun(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            handler.post(block)
+        }
+    }
+
+    private class DiagOcrCall(val session: Long, val attempt: Int) {
+        val startAt = SystemClock.elapsedRealtime()
+        var timedOut = false      // evento de timeout do handler; NÃO fecha a chamada
+        var closed = false        // true somente após conclusão efetivamente observada
+        var doneOk = 0
+        var doneFail = 0
+        var lateAfterTimeout = 0
+        val msToDone = ArrayList<Long>()
+        val msToTimeout = ArrayList<Long>()
+    }
+
+    private class DiagShotCall(val session: Long, val attempt: Int) {
+        val startAt = SystemClock.elapsedRealtime()
+        var timedOut = false
+        var closed = false
+        var okInTime = 0
+        var okLate = 0
+        var failInTime = 0
+        var failLate = 0
+        val msToOk = ArrayList<Long>()
+    }
+
+    private class DiagSession(val id: Long, val path: String) {
+        val startAt = SystemClock.elapsedRealtime()
+        var emitted = false
+        var finalState = "PENDENTE"
+        var registrationDone = false
+        var clickAcceptedAt = 0L
+        var markSentAt = 0L
+        var copyMs = 0L
+        var cropScaleMs = 0L
+        var parseMs = 0L
+        var schedDelayMs = 0L
+        var actualWaitMs = 0L
+        var schedDelayCount = 0
+        var schedExecCount = 0
+        val ocrCalls = ArrayList<DiagOcrCall>()
+        val shotCalls = ArrayList<DiagShotCall>()
+    }
+
+    private fun diagBegin(path: String) {
+        val s = DiagSession(++diagCycle, path)
+        diagSessions[s.id] = s
+        diagCurrentSession = s.id
+    }
+
+    private fun canRelease(s: DiagSession): Boolean {
+        if (!s.registrationDone) return false
+        if (s.ocrCalls.any { !it.closed }) return false
+        if (s.shotCalls.any { !it.closed }) return false
+        return true
+    }
+
+    private fun diagEmit(session: Long, finalState: String) {
+        diagRun {
+            val s = diagSessions[session] ?: return@diagRun
+            val late = s.emitted
+            s.finalState = finalState
+            if (!late) s.emitted = true
+            // Grava direto no mesmo arquivo de Prefs ("rota_rapida") sem alterar Prefs.kt.
+            // Chave por sessão: "diagnostic.<session>". apply() é assíncrono.
+            getSharedPreferences("rota_rapida", Context.MODE_PRIVATE)
+                .edit()
+                .putString("diagnostic.$session", renderDiag(s, late))
+                .apply()
+            if (canRelease(s)) diagSessions.remove(session)
+        }
+    }
+
+    private fun renderDiag(s: DiagSession, late: Boolean): String {
+        fun v(ms: Long): String = if (ms > 0L && ms != Long.MAX_VALUE) "${ms}ms" else "N/A"
+        fun avg(xs: List<Long>): Long =
+            if (xs.isEmpty()) Long.MAX_VALUE else xs.sum() / xs.size
+
+        val ocrPending = s.ocrCalls.count { !it.closed }
+        val shotPending = s.shotCalls.count { !it.closed }
+        val totalToClick =
+            if (s.clickAcceptedAt > 0L) s.clickAcceptedAt - s.startAt else Long.MAX_VALUE
+        val totalToMark =
+            if (s.markSentAt > 0L) s.markSentAt - s.startAt else Long.MAX_VALUE
+
+        return buildString {
+            appendLine("=== DIAG V85.1 | sessao=${s.id} | caminho=${s.path} | final=${s.finalState} | tardio=$late ===")
+            appendLine(
+                "captura: chamadas=${s.shotCalls.size} | pendentes=$shotPending | " +
+                    "ok=${s.shotCalls.sumOf { it.okInTime }} | okTardio=${s.shotCalls.sumOf { it.okLate }} | " +
+                    "falha=${s.shotCalls.sumOf { it.failInTime }} | falhaTardia=${s.shotCalls.sumOf { it.failLate }} | " +
+                    "timeoutEvento=${s.shotCalls.count { it.timedOut }} | " +
+                    "capturaAteCallback=${v(avg(s.shotCalls.flatMap { it.msToOk }))}"
+            )
+            appendLine(
+                "ocr: chamadas=${s.ocrCalls.size} | pendentes=$ocrPending | " +
+                    "conclOk=${s.ocrCalls.sumOf { it.doneOk }} | conclFalha=${s.ocrCalls.sumOf { it.doneFail }} | " +
+                    "tardias=${s.ocrCalls.sumOf { it.lateAfterTimeout }} | " +
+                    "tempoConclusaoMedia=${v(avg(s.ocrCalls.flatMap { it.msToDone }))} | " +
+                    "tempoTimeoutMedia=${v(avg(s.ocrCalls.flatMap { it.msToTimeout }))}"
+            )
+            appendLine(
+                "esperas: solicitada=${v(s.schedDelayMs)} | decorrida=${v(s.actualWaitMs)} | " +
+                    "atrasoAdicionalEstimado=${v((s.actualWaitMs - s.schedDelayMs).coerceAtLeast(0L))} | " +
+                    "agendamentos=${s.schedDelayCount} | execucoes=${s.schedExecCount}"
+            )
+            appendLine(
+                "etapas: conversaoBitmap=${v(s.copyMs)} | cropEscala=${v(s.cropScaleMs)} | parsing=${v(s.parseMs)}"
+            )
+            appendLine("conf: totalAteCliqueAceito=${v(totalToClick)} | totalAteMarkSent=${v(totalToMark)} | confirmacaoObservavel=N/A")
+        }
+    }
+    // ================= FIM DIAGNÓSTICO =================
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -189,6 +315,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
         if (textRoute != null && !isDuplicate(textRoute)) {
             previousImageFingerprints = currentImageFingerprints
+            diagBegin("TEXTO")
             currentStartedAt = SystemClock.elapsedRealtime()
             processing = true
             Prefs.setStatus(
@@ -223,6 +350,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         previousImageFingerprints = currentImageFingerprints
 
         if (candidate != null) {
+            diagBegin("IMAGEM")
             currentStartedAt = SystemClock.elapsedRealtime()
             processing = true
 
@@ -234,8 +362,20 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             )
 
             if (clickImageCandidateSafely(candidate)) {
+                val diagSess = diagSessions[diagCurrentSession]
+                val diagSchedAt = SystemClock.elapsedRealtime()
+                diagSess?.let { session ->
+                    session.schedDelayMs += IMAGE_OPEN_DELAY_MS
+                    session.schedDelayCount++
+                }
                 handler.postDelayed(
-                    { verifyImageViewerAndRead(attempt = 0) },
+                    {
+                        diagSess?.let { session ->
+                            session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedAt
+                            session.schedExecCount++
+                        }
+                        verifyImageViewerAndRead(attempt = 0)
+                    },
                     IMAGE_OPEN_DELAY_MS
                 )
             } else {
@@ -244,7 +384,15 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                     this,
                     "Imagem candidata detectada, mas não achei um alvo de clique seguro."
                 )
-                handler.postDelayed({ primeCurrentScreen() }, 100L)
+                val diagSessionId = diagCurrentSession
+                handler.postDelayed({
+                    diagRun {
+                        val s = diagSessions[diagSessionId]
+                        if (s != null) s.registrationDone = true
+                    }
+                    diagEmit(diagSessionId, "FALHA")
+                    primeCurrentScreen()
+                }, 100L)
             }
             return
         }
@@ -315,13 +463,33 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                 this,
                 "Imagem detectada, mas o toque não abriu o visualizador. Não voltei do grupo."
             )
-            handler.postDelayed({ primeCurrentScreen() }, 120L)
+            val diagSessionId = diagCurrentSession
+            handler.postDelayed({
+                diagRun {
+                    val s = diagSessions[diagSessionId]
+                    if (s != null) s.registrationDone = true
+                }
+                diagEmit(diagSessionId, "SEM_IMAGEM")
+                primeCurrentScreen()
+            }, 120L)
             return
         }
 
         Prefs.setStatus(this, "Imagem aberta. Preparando OCR...")
+        val diagSess = diagSessions[diagCurrentSession]
+        val diagSchedAt = SystemClock.elapsedRealtime()
+        diagSess?.let { session ->
+            session.schedDelayMs += 70L
+            session.schedDelayCount++
+        }
         handler.postDelayed(
-            { captureAndReadImage(attempt) },
+            {
+                diagSess?.let { session ->
+                    session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedAt
+                    session.schedExecCount++
+                }
+                captureAndReadImage(attempt)
+            },
             70L
         )
     }
@@ -339,9 +507,12 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         )
 
         var screenshotAnswered = false
+        val shotCall = DiagShotCall(diagCurrentSession, attempt)
+        diagSessions[diagCurrentSession]?.shotCalls?.add(shotCall)
 
         val screenshotTimeout = Runnable {
             if (processing && !screenshotAnswered) {
+                shotCall.timedOut = true
                 imageFailed(
                     "A captura da tela não respondeu. Fechei a imagem para não travar."
                 )
@@ -359,14 +530,44 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                         screenshotAnswered = true
                         handler.removeCallbacks(screenshotTimeout)
 
+                        val diagShotElapsed = SystemClock.elapsedRealtime() - shotCall.startAt
+
                         if (!processing) {
+                            diagRun {
+                                if (shotCall.timedOut) shotCall.okLate++ else shotCall.okInTime++
+                                shotCall.msToOk.add(diagShotElapsed)
+                                shotCall.closed = true
+                                val s = diagSessions[shotCall.session]
+                                if (s != null) {
+                                    if (s.emitted) {
+                                        diagEmit(s.id, s.finalState)
+                                    } else if (s.finalState != "PENDENTE" && canRelease(s)) {
+                                        diagSessions.remove(s.id)
+                                    }
+                                }
+                            }
                             try {
                                 screenshot.hardwareBuffer.close()
                             } catch (_: Throwable) {}
                             return
                         }
 
+                        diagRun {
+                            if (shotCall.timedOut) shotCall.okLate++ else shotCall.okInTime++
+                            shotCall.msToOk.add(diagShotElapsed)
+                            shotCall.closed = true
+                            val s = diagSessions[shotCall.session]
+                            if (s != null) {
+                                if (s.emitted) {
+                                    diagEmit(s.id, s.finalState)
+                                } else if (s.finalState != "PENDENTE" && canRelease(s)) {
+                                    diagSessions.remove(s.id)
+                                }
+                            }
+                        }
+
                         try {
+                            val diagCopyStart = SystemClock.elapsedRealtime()
                             val hardwareBuffer = screenshot.hardwareBuffer
 
                             val wrapped = Bitmap.wrapHardwareBuffer(
@@ -380,6 +581,11 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                             )
 
                             hardwareBuffer.close()
+                            val diagCopyElapsed = SystemClock.elapsedRealtime() - diagCopyStart
+                            diagRun {
+                                val diagS = diagSessions[shotCall.session]
+                                if (diagS != null) diagS.copyMs += diagCopyElapsed
+                            }
 
                             if (bitmap == null) {
                                 imageFailed(
@@ -388,10 +594,16 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                 return
                             }
 
+                            val diagCropStart = SystemClock.elapsedRealtime()
                             val ocrBitmap = prepararBitmapImagemParaOcr(
                                 bitmap = bitmap,
                                 attempt = attempt
                             )
+                            val diagCropElapsed = SystemClock.elapsedRealtime() - diagCropStart
+                            diagRun {
+                                val diagS = diagSessions[shotCall.session]
+                                if (diagS != null) diagS.cropScaleMs += diagCropElapsed
+                            }
 
                             val input = InputImage.fromBitmap(ocrBitmap, 0)
 
@@ -404,9 +616,15 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                             )
 
                             var ocrAnswered = false
+                            val ocrCall = DiagOcrCall(diagCurrentSession, attempt)
+                            diagSessions[diagCurrentSession]?.ocrCalls?.add(ocrCall)
 
                             val ocrTimeout = Runnable {
                                 if (processing && !ocrAnswered) {
+                                    diagRun {
+                                        ocrCall.timedOut = true
+                                        ocrCall.msToTimeout.add(SystemClock.elapsedRealtime() - ocrCall.startAt)
+                                    }
                                     try {
                                         if (ocrBitmap !== bitmap) {
                                             ocrBitmap.recycle()
@@ -428,6 +646,20 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                     ocrAnswered = true
                                     handler.removeCallbacks(ocrTimeout)
 
+                                    diagRun {
+                                        if (ocrCall.timedOut) ocrCall.lateAfterTimeout++ else ocrCall.doneOk++
+                                        ocrCall.msToDone.add(SystemClock.elapsedRealtime() - ocrCall.startAt)
+                                        ocrCall.closed = true
+                                        val s = diagSessions[ocrCall.session]
+                                        if (s != null) {
+                                            if (s.emitted) {
+                                                diagEmit(s.id, s.finalState)
+                                            } else if (s.finalState != "PENDENTE" && canRelease(s)) {
+                                                diagSessions.remove(s.id)
+                                            }
+                                        }
+                                    }
+
                                     if (!processing) {
                                         try {
                                             if (ocrBitmap !== bitmap) {
@@ -438,10 +670,16 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                         return@addOnSuccessListener
                                     }
 
+                                    val diagParseStart = SystemClock.elapsedRealtime()
                                     val route = parseVisionText(
                                         visionText,
                                         ocrBitmap.height
                                     )
+                                    val diagParseElapsed = SystemClock.elapsedRealtime() - diagParseStart
+                                    diagRun {
+                                        val diagS = diagSessions[ocrCall.session]
+                                        if (diagS != null) diagS.parseMs += diagParseElapsed
+                                    }
 
                                     val totalLinhas =
                                         contarLinhasVisionText(visionText)
@@ -470,8 +708,18 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                                 GLOBAL_ACTION_BACK
                                             )
 
+                                            val diagSessBack = diagSessions[diagCurrentSession]
+                                            val diagSchedBack = SystemClock.elapsedRealtime()
+                                            diagSessBack?.let { session ->
+                                                session.schedDelayMs += 40L
+                                                session.schedDelayCount++
+                                            }
                                             handler.postDelayed(
                                                 {
+                                                    diagSessBack?.let { session ->
+                                                        session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedBack
+                                                        session.schedExecCount++
+                                                    }
                                                     sendRouteWhenChatReady(
                                                         route,
                                                         0
@@ -486,8 +734,18 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                             "OCR 1 leu $totalLinhas linhas. Tentando leitura reforçada..."
                                         )
 
+                                        val diagSessRetry = diagSessions[diagCurrentSession]
+                                        val diagSchedRetry = SystemClock.elapsedRealtime()
+                                        diagSessRetry?.let { session ->
+                                            session.schedDelayMs += IMAGE_RETRY_DELAY_MS
+                                            session.schedDelayCount++
+                                        }
                                         handler.postDelayed(
                                             {
+                                                diagSessRetry?.let { session ->
+                                                    session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedRetry
+                                                    session.schedExecCount++
+                                                }
                                                 captureAndReadImage(
                                                     attempt = 1
                                                 )
@@ -509,6 +767,20 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                     ocrAnswered = true
                                     handler.removeCallbacks(ocrTimeout)
 
+                                    diagRun {
+                                        if (ocrCall.timedOut) ocrCall.lateAfterTimeout++ else ocrCall.doneFail++
+                                        ocrCall.msToDone.add(SystemClock.elapsedRealtime() - ocrCall.startAt)
+                                        ocrCall.closed = true
+                                        val s = diagSessions[ocrCall.session]
+                                        if (s != null) {
+                                            if (s.emitted) {
+                                                diagEmit(s.id, s.finalState)
+                                            } else if (s.finalState != "PENDENTE" && canRelease(s)) {
+                                                diagSessions.remove(s.id)
+                                            }
+                                        }
+                                    }
+
                                     try {
                                         if (ocrBitmap !== bitmap) {
                                             ocrBitmap.recycle()
@@ -521,8 +793,18 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                     }
 
                                     if (attempt == 0) {
+                                        val diagSess = diagSessions[diagCurrentSession]
+                                        val diagSchedAt = SystemClock.elapsedRealtime()
+                                        diagSess?.let { session ->
+                                            session.schedDelayMs += IMAGE_RETRY_DELAY_MS
+                                            session.schedDelayCount++
+                                        }
                                         handler.postDelayed(
                                             {
+                                                diagSess?.let { session ->
+                                                    session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedAt
+                                                    session.schedExecCount++
+                                                }
                                                 captureAndReadImage(
                                                     attempt = 1
                                                 )
@@ -547,6 +829,19 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                         screenshotAnswered = true
                         handler.removeCallbacks(screenshotTimeout)
 
+                        diagRun {
+                            if (shotCall.timedOut) shotCall.failLate++ else shotCall.failInTime++
+                            shotCall.closed = true
+                            val s = diagSessions[shotCall.session]
+                            if (s != null) {
+                                if (s.emitted) {
+                                    diagEmit(s.id, s.finalState)
+                                } else if (s.finalState != "PENDENTE" && canRelease(s)) {
+                                    diagSessions.remove(s.id)
+                                }
+                            }
+                        }
+
                         if (!processing) return
 
                         if (attempt == 0) {
@@ -555,8 +850,18 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                 "Captura falhou ($errorCode). Tentando novamente..."
                             )
 
+                            val diagSess = diagSessions[diagCurrentSession]
+                            val diagSchedAt = SystemClock.elapsedRealtime()
+                            diagSess?.let { session ->
+                                session.schedDelayMs += IMAGE_RETRY_DELAY_MS
+                                session.schedDelayCount++
+                            }
                             handler.postDelayed(
                                 {
+                                    diagSess?.let { session ->
+                                        session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedAt
+                                        session.schedExecCount++
+                                    }
                                     captureAndReadImage(
                                         attempt = 1
                                     )
@@ -708,7 +1013,20 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         backOnlyIfImageViewerOpen()
         Prefs.setStatus(this, message)
 
+        val diagSessionId = diagCurrentSession
+        val diagSessClose = diagSessions[diagSessionId]
+        val diagSchedClose = SystemClock.elapsedRealtime()
+        diagSessClose?.let { session ->
+            session.schedDelayMs += 180L
+            session.schedDelayCount++
+        }
         handler.postDelayed({
+            diagSessClose?.let { session ->
+                session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedClose
+                session.schedExecCount++
+                session.registrationDone = true
+            }
+            diagEmit(diagSessionId, "SEM_ENVIO")
             processing = false
             primeCurrentScreen()
         }, 180L)
@@ -718,7 +1036,20 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         backOnlyIfImageViewerOpen()
         Prefs.setStatus(this, message)
 
+        val diagSessionId = diagCurrentSession
+        val diagSessFailed = diagSessions[diagSessionId]
+        val diagSchedFailed = SystemClock.elapsedRealtime()
+        diagSessFailed?.let { session ->
+            session.schedDelayMs += 180L
+            session.schedDelayCount++
+        }
         handler.postDelayed({
+            diagSessFailed?.let { session ->
+                session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedFailed
+                session.schedExecCount++
+                session.registrationDone = true
+            }
+            diagEmit(diagSessionId, "FALHA")
             processing = false
             primeCurrentScreen()
         }, 180L)
@@ -747,7 +1078,19 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
         val root = rootInActiveWindow
         if (root == null) {
-            handler.postDelayed({ sendRouteWhenChatReady(route, attempt + 1) }, 25L)
+            val diagSessPoll1 = diagSessions[diagCurrentSession]
+            val diagSchedPoll1 = SystemClock.elapsedRealtime()
+            diagSessPoll1?.let { session ->
+                session.schedDelayMs += 25L
+                session.schedDelayCount++
+            }
+            handler.postDelayed({
+                diagSessPoll1?.let { session ->
+                    session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedPoll1
+                    session.schedExecCount++
+                }
+                sendRouteWhenChatReady(route, attempt + 1)
+            }, 25L)
             return
         }
 
@@ -755,12 +1098,36 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         val group = Prefs.groupName(this)
 
         if (!isTargetGroup(items, group)) {
-            handler.postDelayed({ sendRouteWhenChatReady(route, attempt + 1) }, 25L)
+            val diagSessPoll2 = diagSessions[diagCurrentSession]
+            val diagSchedPoll2 = SystemClock.elapsedRealtime()
+            diagSessPoll2?.let { session ->
+                session.schedDelayMs += 25L
+                session.schedDelayCount++
+            }
+            handler.postDelayed({
+                diagSessPoll2?.let { session ->
+                    session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedPoll2
+                    session.schedExecCount++
+                }
+                sendRouteWhenChatReady(route, attempt + 1)
+            }, 25L)
             return
         }
 
         if (findMessageEditor(items) == null) {
-            handler.postDelayed({ sendRouteWhenChatReady(route, attempt + 1) }, 25L)
+            val diagSessPoll3 = diagSessions[diagCurrentSession]
+            val diagSchedPoll3 = SystemClock.elapsedRealtime()
+            diagSessPoll3?.let { session ->
+                session.schedDelayMs += 25L
+                session.schedDelayCount++
+            }
+            handler.postDelayed({
+                diagSessPoll3?.let { session ->
+                    session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedPoll3
+                    session.schedExecCount++
+                }
+                sendRouteWhenChatReady(route, attempt + 1)
+            }, 25L)
             return
         }
 
@@ -810,10 +1177,26 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             return
         }
 
+        val diagSessionId = diagCurrentSession
+        val diagSessSend = diagSessions[diagSessionId]
+        val diagSchedSend = SystemClock.elapsedRealtime()
+        diagSessSend?.let { session ->
+            session.schedDelayMs += SEND_BUTTON_DELAY_MS
+            session.schedDelayCount++
+        }
         handler.postDelayed({
+            diagSessSend?.let { session ->
+                session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedSend
+                session.schedExecCount++
+            }
             val newRoot = rootInActiveWindow
             if (newRoot == null) {
                 processing = false
+                diagRun {
+                    val s = diagSessions[diagSessionId]
+                    if (s != null) s.registrationDone = true
+                }
+                diagEmit(diagSessionId, "FALHA")
                 Prefs.setStatus(this, "Mensagem preenchida, mas perdi a janela do WhatsApp.")
                 return@postDelayed
             }
@@ -823,15 +1206,29 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
             if (send == null || !clickNodeOrParent(send.node)) {
                 processing = false
+                diagRun {
+                    val s = diagSessions[diagSessionId]
+                    if (s != null) s.registrationDone = true
+                }
+                diagEmit(diagSessionId, "FALHA")
                 Prefs.setStatus(this, "Mensagem preenchida, mas não encontrei o botão Enviar.")
                 return@postDelayed
             }
 
+            diagRun {
+                val s = diagSessions[diagSessionId]
+                if (s != null) s.clickAcceptedAt = SystemClock.elapsedRealtime()
+            }
             markSent(route)
         }, SEND_BUTTON_DELAY_MS)
     }
 
     private fun markSent(route: RouteResult) {
+        val diagSessionId = diagCurrentSession
+        diagRun {
+            val s = diagSessions[diagSessionId]
+            if (s != null) s.markSentAt = SystemClock.elapsedRealtime()
+        }
         lastSentSignature = "${route.priorityIndex}:${route.cage}"
         lastSentAt = SystemClock.elapsedRealtime()
 
@@ -849,7 +1246,19 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                 "ENVIADO: ${route.neighborhood} -> ${route.cage}"
         )
 
+        val diagSessMark = diagSessions[diagSessionId]
+        val diagSchedMark = SystemClock.elapsedRealtime()
+        diagSessMark?.let { session ->
+            session.schedDelayMs += 220L
+            session.schedDelayCount++
+        }
         handler.postDelayed({
+            diagSessMark?.let { session ->
+                session.actualWaitMs += SystemClock.elapsedRealtime() - diagSchedMark
+                session.schedExecCount++
+                session.registrationDone = true
+            }
+            diagEmit(diagSessionId, "ENVIADO")
             processing = false
             primeCurrentScreen()
         }, 220L)

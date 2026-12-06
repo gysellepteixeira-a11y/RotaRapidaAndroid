@@ -71,7 +71,8 @@ s=s[:a]+t+s[b:]
 g=once(g,'applicationIdSuffix = ".s24baselinev851"','applicationIdSuffix = ".s24taskv855"')
 g=once(g,'versionCode = 851','versionCode = 855')
 g=once(g,'versionName = "85.1-s24baseline"','versionName = "85.5-s24-task-diag"')
-r=once(r,"Rota Rápida (S24 BASE V85.1)","Rota Rápida (S24 V85.5 OCR TASK)")
+assert r.count("Rota Rápida (S24 BASE V85.1)")==2
+r=r.replace("Rota Rápida (S24 BASE V85.1)","Rota Rápida (S24 V85.5 OCR TASK)")
 ET.fromstring(r)
 for marker in ('verifySendResult(route, 0, 0)','ModalFilter.filter(', 'isFeuRosaRowV684', 'readDenseCageOnly(', 'V85.5 OCR FRONTEIRA'):
     assert marker in s,marker

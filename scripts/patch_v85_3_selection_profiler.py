@@ -78,7 +78,7 @@ t=once(t,'            appendLine("RESUMO")\n',
 ''')
 s=s[:a]+t+s[b if b!=-1 else len(s):]
 
-assert gg.count('applicationIdSuffix = ".s24cpudiagv851"')==1
+assert gg.count('applicationIdSuffix = ".s24cpudiagv851"')==2
 gg=gg.replace('applicationIdSuffix = ".s24cpudiagv851"','applicationIdSuffix = ".s24selectv853"')
 assert "Rota Rápida (S24 V85.1 CPU)" in rr
 rr=rr.replace("Rota Rápida (S24 V85.1 CPU)","Rota Rápida (S24 V85.3 SELECAO)")

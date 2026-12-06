@@ -351,12 +351,14 @@ jobs:
           g=Path('app/build.gradle.kts')
           s=g.read_text(encoding='utf-8')
           assert 'release {' in s
-          s=s.replace('release {', 'release {\n            isDebuggable = false\n            isMinifyEnabled = false',1)
+          assert 'signingConfig = ' not in s
+          s=s.replace('release {', 'release {\n            applicationIdSuffix = ".s24cpudiagv851"\n            isDebuggable = false\n            isMinifyEnabled = false\n            isShrinkResources = false\n            signingConfig = signingConfigs.getByName("debug")',1)
           g.write_text(s,encoding='utf-8')
           m=Path('app/src/main/AndroidManifest.xml')
           s=m.read_text(encoding='utf-8')
-          assert '<application' in s
-          s=s.replace('<application','<application',1)
+          anchor='        android:theme="@style/Theme.RotaRapida">'
+          assert s.count(anchor)==1, s.count(anchor)
+          s=s.replace(anchor, anchor+'\n        <profileable android:shell="true" />',1)
           m.write_text(s,encoding='utf-8')
           PY
 
@@ -392,7 +394,7 @@ jobs:
 
       - name: Verificar testes, assinatura e manifest do release
         run: |
-          test -f app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
           python3 - <<'PY_CHECK'
           import hashlib, json, os, re, subprocess
           import xml.etree.ElementTree as ET
@@ -414,9 +416,9 @@ jobs:
           assert 'application-debuggable' not in badging, 'Release depuravel'
           assert "application-label:'Rota Rápida (S24 V85.1 CPU)'" in badging, badging
           manifest = subprocess.check_output([str(aapt),'dump','xmltree',str(apk),'AndroidManifest.xml'],text=True)
-          print('Manifest inspected, profileable_shell:', 'profileable' in manifest)
+          assert 'profileable' in manifest, manifest
           assert 'com.gy.rotarapida.WhatsRouteAccessibilityService' in manifest, manifest
-          report = {'variant':'release','debuggable':False,'minify':False,'profileable_shell':False,
+          report = {'variant':'release','debuggable':False,'minify':False,'profileable_shell':True,
                     'package':'com.gy.rotarapida.s24cpudiagv851','version':'0.1-test',
                     'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'bytes':apk.stat().st_size,'junit':totals}
           out=Path('app/build/reports/v851-cpu-apk-validation.json')

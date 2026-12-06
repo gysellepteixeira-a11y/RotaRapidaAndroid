@@ -63,7 +63,8 @@ for label in ("BAIRRO","GAIOLA"):
                     " | threadCallback="+android.os.Process.myTid()+
                     " | observacao=wall_inclui_MLKit_e_espera")
 '''+anchor,1)
-s=once(s,'            appendLine("RESUMO")\n','''            appendLine("V85.4 TOGGLE OCR | toggleSeq="+v854ToggleSeq+" | ultimoToggle="+v854ToggleState+" | toggleAge="+v854RouteToggleAge+"ms | warmAgeInicio="+v854RouteWarmAge+"ms | warmBusyInicio="+v854RouteWarmBusy+" | apenasDiagnostico=true")
+report_start=s.index('    private fun idReport(')
+s=s[:report_start]+once(s[report_start:],'            appendLine("RESUMO")\n','''            appendLine("V85.4 TOGGLE OCR | toggleSeq="+v854ToggleSeq+" | ultimoToggle="+v854ToggleState+" | toggleAge="+v854RouteToggleAge+"ms | warmAgeInicio="+v854RouteWarmAge+"ms | warmBusyInicio="+v854RouteWarmBusy+" | apenasDiagnostico=true")
             appendLine("RESUMO")
 ''')
 assert gg.count('applicationIdSuffix = ".s24selectv853"')==2

@@ -365,7 +365,10 @@ jobs:
       - name: Aplicar V85.4 perfil da ocr-diag do bairro
         run: python3 scripts/patch_v85_3_selection_profiler.py
 
-      - name: Instrumentar OFF ON e OCR V85.4\n        run: python3 scripts/patch_v85_4_ocr_toggle_diagnostic.py\n\n      - name: Configurar Java 17
+      - name: Instrumentar OFF ON e OCR V85.4
+        run: python3 scripts/patch_v85_4_ocr_toggle_diagnostic.py
+
+      - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -424,15 +427,15 @@ jobs:
           apk = Path('app/build/outputs/apk/release/app-release.apk')
           aapt = Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0/aapt'
           badging = subprocess.check_output([str(aapt),'dump','badging',str(apk)],text=True)
-          expected = "package: name='com.gy.rotarapida.s24selectv854' versionCode='6' versionName='0.19-bairro-first'"
+          expected = "package: name='com.gy.rotarapida.s24ocrdiagv854' versionCode='6' versionName='0.19-bairro-first'"
           assert badging.splitlines()[0].startswith(expected), badging.splitlines()[0]
           assert 'application-debuggable' not in badging, 'Release depuravel'
-          assert "application-label:'Rota Rápida (S24 V85.4 OCR-DIAG)'" in badging, badging
+          assert "application-label:'Rota Rápida (S24 V85.4 OCR)'" in badging, badging
           manifest = subprocess.check_output([str(aapt),'dump','xmltree',str(apk),'AndroidManifest.xml'],text=True)
           assert 'profileable' in manifest, manifest
           assert 'com.gy.rotarapida.WhatsRouteAccessibilityService' in manifest, manifest
           report = {'variant':'release','debuggable':False,'minify':False,'profileable_shell':True,
-                    'package':'com.gy.rotarapida.s24selectv854','version':'0.19-bairro-first',
+                    'package':'com.gy.rotarapida.s24ocrdiagv854','version':'0.19-bairro-first',
                     'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'bytes':apk.stat().st_size,'junit':totals}
           out=Path('app/build/reports/v854-ocr-diag-apk-validation.json')
           out.parent.mkdir(parents=True,exist_ok=True)

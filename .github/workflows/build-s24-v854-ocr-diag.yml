@@ -3,7 +3,7 @@ name: S24 V85.4 OCR-DIAG
 on:
   push:
     branches:
-      - experiment/s24-v854-bairro-selection-profiler
+      - experiment/s24-v854-ocr-toggle-diagnostic
   workflow_dispatch:
 
 jobs:

@@ -1,4 +1,4 @@
-name: Compile R4.4 V85.1 isolated
+name: Build APK R4.4 V85.1 isolated
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  compile:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -33,5 +33,12 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Compile Kotlin
-        run: gradle :app:compileDebugKotlin --stacktrace
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RotaRapida-V85.1-R4.4-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

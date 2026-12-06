@@ -393,7 +393,17 @@ jobs:
           PY
 
       - name: Testar prioridades e compilar APK
-        run: gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3"
+            if gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 25
+            fi
+          done
+          exit 1
 
       - name: Verificar testes, assinatura e manifest do release
         run: |

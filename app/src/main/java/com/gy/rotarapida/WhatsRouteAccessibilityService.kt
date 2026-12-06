@@ -129,7 +129,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         processing && diagCurrentSession == session
 
     private fun isActiveRun(session: Long): Boolean =
-        isCurrentRun(session) && diagSessions[session]?.cancelled != true
+        isCurrentRun(session) && diagSessions[session]?.cancelled == false
 
     private fun finishDiag(session: Long, finalState: String) {
         diagRun {
@@ -409,7 +409,9 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                 )
                 handler.postDelayed({
                     finishDiag(diagSessionId, "FALHA")
-                    primeCurrentScreen()
+                    if (!processing && diagCurrentSession == diagSessionId) {
+                        primeCurrentScreen()
+                    }
                 }, 100L)
             }
             return
@@ -484,7 +486,9 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             )
             handler.postDelayed({
                 finishDiag(session, "SEM_IMAGEM")
-                primeCurrentScreen()
+                if (!processing && diagCurrentSession == session) {
+                    primeCurrentScreen()
+                }
             }, 120L)
             return
         }

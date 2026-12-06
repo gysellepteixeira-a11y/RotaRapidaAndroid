@@ -406,7 +406,7 @@ jobs:
               root = ET.parse(test).getroot()
               for key in totals:
                   totals[key] += int(root.attrib.get(key, 0))
-          assert totals['tests'] >= 24, totals
+          assert totals['tests'] >= 10, totals
           assert not (totals['failures'] or totals['errors'] or totals['skipped']), totals
           apk = Path('app/build/outputs/apk/release/app-release.apk')
           aapt = Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0/aapt'

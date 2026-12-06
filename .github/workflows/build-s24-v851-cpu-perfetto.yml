@@ -411,7 +411,7 @@ jobs:
           apk = Path('app/build/outputs/apk/release/app-release.apk')
           aapt = Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0/aapt'
           badging = subprocess.check_output([str(aapt),'dump','badging',str(apk)],text=True)
-          expected = "package: name='com.gy.rotarapida.s24cpudiagv851' versionCode='1' versionName='0.1-test'"
+          expected = "package: name='com.gy.rotarapida.s24cpudiagv851' versionCode='6' versionName='0.19-bairro-first'"
           assert badging.splitlines()[0].startswith(expected), badging.splitlines()[0]
           assert 'application-debuggable' not in badging, 'Release depuravel'
           assert "application-label:'Rota Rápida (S24 V85.1 CPU)'" in badging, badging
@@ -419,7 +419,7 @@ jobs:
           assert 'profileable' in manifest, manifest
           assert 'com.gy.rotarapida.WhatsRouteAccessibilityService' in manifest, manifest
           report = {'variant':'release','debuggable':False,'minify':False,'profileable_shell':True,
-                    'package':'com.gy.rotarapida.s24cpudiagv851','version':'0.1-test',
+                    'package':'com.gy.rotarapida.s24cpudiagv851','version':'0.19-bairro-first',
                     'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'bytes':apk.stat().st_size,'junit':totals}
           out=Path('app/build/reports/v851-cpu-apk-validation.json')
           out.parent.mkdir(parents=True,exist_ok=True)

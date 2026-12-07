@@ -297,7 +297,7 @@ ET.fromstring(strings)
 for name,region in protected.items():
     assert live_region(s,name)==region,("Live processing changed",name)
 for tag in ("setExecutor(v859OcrHintExecutor)","v858ConfirmEditorItems(root)",
-            "verifySendResult(route, 0, 0)","v8512Bench(uri)",
+            "verifySendResult(route, 0, 0)","fun v8512Bench(uri:",
             "v8514Explain(","isFeuRosaRowV684","V69 GRUPO FECHADO"):
     assert tag in s,tag
 assert "sendSmsOnlyV664(" not in s

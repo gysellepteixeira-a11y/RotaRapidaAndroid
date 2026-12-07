@@ -84,9 +84,13 @@ s=once(s,'        v857OcrExecutor.shutdown()','''        try {
 
 # Add an explicit status into the already existing per-image diagnostic.
 anchor='''            appendLine("RESUMO")'''
-assert s.count(anchor)==1
-s=once(s,anchor,'''            appendLine("V85.9 TURBO | ADPF="+v859HintStatus+" | tarefasOCRexecutor="+v859HintTasks+" | alvoJob=16ms")
-            appendLine("RESUMO")''')
+report_start=s.index("    private fun idReport(")
+report_end=s.index("    private fun ",report_start+25)
+report=s[report_start:report_end]
+assert report.count(anchor)==1,report.count(anchor)
+report=report.replace(anchor,'''            appendLine("V85.9 TURBO | ADPF="+v859HintStatus+" | tarefasOCRexecutor="+v859HintTasks+" | alvoJob=16ms")
+            appendLine("RESUMO")''',1)
+s=s[:report_start]+report+s[report_end:]
 
 gradle=once(gradle,'applicationIdSuffix = ".s24confirmv858"','applicationIdSuffix = ".s24turbov859"')
 gradle=once(gradle,'versionCode = 858','versionCode = 859')

@@ -73,6 +73,7 @@ extra=r'''
                     // images, to expose false-positive cage codes as DIVERGENTE.
                     // This function only extends the offline report.
                     fun v8515RunVariants(priorReport:String) {
+                        val tolerance=maxOf(4,(rowPitch*0.46f).toInt())
                         fun format(result:RouteResult?):String =
                             if(result==null) "SEM PROVA"
                             else result.neighborhood+" -> "+result.cage

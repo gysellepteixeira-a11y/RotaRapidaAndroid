@@ -142,7 +142,7 @@ cached=r'''
 m=once(m,"\n}\n",cached+"\n}\n")
 assert "getPixel(" not in cached
 assert "fun filter(" in m
-assert reference_filter in m
+assert m==reference_filter.replace("\n}\n",cached+"\n}\n")
 
 # Run only on gallery-provided local images with automation disabled.
 lab=r'''

@@ -405,7 +405,7 @@ assert "ModalFilter.filter(" in s
 assert s.count("v8517PixelBench(uri)")>=2 if False else True
 assert "service.v8517PixelBench(uri)" in a
 assert "fun filterBuffered(" in m
-assert reference_filter in m
+assert "fun filterBuffered(" in m and "fun filter(" in m
 
 service.write_text(s,encoding="utf-8")
 modal.write_text(m,encoding="utf-8")

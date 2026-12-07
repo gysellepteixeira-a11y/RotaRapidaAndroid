@@ -22,7 +22,7 @@ s=once(s,"    override fun onServiceConnected() {\n","""    override fun onServi
 s=once(s,"    override fun onDestroy() {\n","""    override fun onDestroy() {
         if(v8512CurrentService===this) v8512CurrentService=null
 """)
-s=once(s,"    private data class BairroFirstHit(","""
+s=once(s,"    private data class BairroFirstHit(",r"""
     // V85.12 offline-only benchmark. Never calls sendRouteInCurrentChat().
     @Volatile private var v8512BenchBusy=false
     private data class V8512Hit(val name:String,val priority:Int,val y:Int)

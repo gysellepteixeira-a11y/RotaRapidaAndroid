@@ -53,7 +53,7 @@ s=once(s,"        area.addView(v8512Report,2)","""        area.addView(v8512Repo
             }
         }
 """)
-s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {","""    // The two-pass result here is a reconstructed offline benchmark, NOT
+s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {",r'''    // The two-pass result here is a reconstructed offline benchmark, NOT
     // independent ground truth of the actual WhatsApp send.
     private fun v8513Field(line:String,pattern:String,index:Int):String {
         return Regex(pattern).find(line)?.groupValues?.getOrNull(index).orEmpty().trim()
@@ -70,18 +70,18 @@ s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:
         } catch (_:Exception) { fallback }
     }
     private fun v8513Row(name:String,report:String):List<String> {
-        val base=Regex("""^BASE V85\\.9 2 OCR: (.*?) \\| OCR=(\\d+)ms \\(bairro=(\\d+), gaiola=(\\d+)\\)$""",
+        val base=Regex("""^BASE V85\.9 2 OCR: (.*?) \| OCR=(\d+)ms \(bairro=(\d+), gaiola=(\d+)\)$""",
             RegexOption.MULTILINE).find(report)
-        val full=Regex("""^1\\. OCR UNICO 100%: (.*?) \\| OCR=(\\d+)ms \\| (.*?)$""",
+        val full=Regex("""^1\. OCR UNICO 100%: (.*?) \| OCR=(\d+)ms \| (.*?)$""",
             RegexOption.MULTILINE).find(report)
-        val special=Regex("""^2\\. GAIOLA ESPECIAL \\(geometria e regex\\): (.*?) \\| parse=(\\d+)ms \\| (.*?)$""",
+        val special=Regex("""^2\. GAIOLA ESPECIAL \(geometria e regex\): (.*?) \| parse=(\d+)ms \| (.*?)$""",
             RegexOption.MULTILINE).find(report)
-        val low=Regex("""^3\\. OCR UNICO 85%: (.*?) \\| OCR=(\\d+)ms \\| (.*?)$""",
+        val low=Regex("""^3\. OCR UNICO 85%: (.*?) \| OCR=(\d+)ms \| (.*?)$""",
             RegexOption.MULTILINE).find(report)
-        val lowSpecial=Regex("""^\\s*Gaiola especial 85%: (.*?) \\| (.*?)$""",
+        val lowSpecial=Regex("""^\s*Gaiola especial 85%: (.*?) \| (.*?)$""",
             RegexOption.MULTILINE).find(report)
         fun pick(m:MatchResult?,i:Int)=m?.groupValues?.getOrNull(i).orEmpty().trim()
-        val routeImage=Regex("""imagem=(\\d+x\\d+) \\| linhas=(\\d+)""").find(report)
+        val routeImage=Regex("""imagem=(\d+x\d+) \| linhas=(\d+)""").find(report)
         val recognized=if(base==null) "ERRO_OU_FORA_DO_ESCOPO" else "BASE_ENCONTRADA"
         return listOf(name,pick(routeImage,1),pick(routeImage,2),recognized,
             pick(base,1),pick(base,2),pick(base,3),pick(base,4),
@@ -91,8 +91,8 @@ s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:
             pick(lowSpecial,1),pick(lowSpecial,2),report)
     }
     private fun v8513CsvCell(raw:String):String {
-        val clean=raw.replace("\\r"," ").replace("\\n"," | ")
-        return "\\"" + clean.replace("\\"","\\"\\"") + "\\""
+        val clean=raw.replace("\r"," ").replace("\n"," | ")
+        return "\"" + clean.replace("\"","\"\"") + "\""
     }
     private fun v8513MakeCsv(rows:List<List<String>>):String {
         val header=listOf("arquivo","dimensoes","linhas","status_base",
@@ -101,9 +101,9 @@ s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:
             "gaiola_especial_rota","gaiola_parse_ms","gaiola_comparacao",
             "ocr85_rota","ocr85_ms","ocr85_comparacao",
             "gaiola85_rota","gaiola85_comparacao","relatorio")
-        return (listOf(header)+rows).joinToString("\\n") {
+        return (listOf(header)+rows).joinToString("\n") {
             it.joinToString(";") { cell -> v8513CsvCell(cell) }
-        }+"\\n"
+        }+"\n"
     }
     private fun v8513BeginBatch(uris:List<android.net.Uri>) {
         if(v8513Working) return
@@ -136,15 +136,15 @@ s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:
             fun ms(value:Double)=if(value.isNaN()) "-" else "%.1f".format(java.util.Locale.US,value)
             val top="V85.13 LOTE OFFLINE | total="+rows.size+
                 " | referencias="+good.size+
-                "\\nOCR 100% IGUAL="+rate100+"/"+good.size+
+                "\nOCR 100% IGUAL="+rate100+"/"+good.size+
                 " | GAIOLA IGUAL="+rateSpecial+"/"+good.size+
                 " | OCR 85% IGUAL="+rate85+"/"+good.size+
-                "\\nMedia OCR: base="+ms(baseAvg)+"ms | unico="+ms(fullAvg)+
+                "\nMedia OCR: base="+ms(baseAvg)+"ms | unico="+ms(fullAvg)+
                 "ms | 85%="+ms(lowAvg)+"ms"+
-                "\\nTempo lote="+(android.os.SystemClock.elapsedRealtime()-started)+"ms"+
-                "\\nIGUAL significa apenas acordo com a referencia de 2 OCR offline, nao verdade absoluta."+
-                "\\nNao houve envio de mensagens. CSV pronto para exportar.\\n"
-            return top+rows.joinToString("\\n") { x ->
+                "\nTempo lote="+(android.os.SystemClock.elapsedRealtime()-started)+"ms"+
+                "\nIGUAL significa apenas acordo com a referencia de 2 OCR offline, nao verdade absoluta."+
+                "\nNao houve envio de mensagens. CSV pronto para exportar.\n"
+            return top+rows.joinToString("\n") { x ->
                 x[0]+" | base="+x[5]+"ms | unico="+x[9]+"ms "+x[10]+
                 " | especial="+x[13]+" | 85%="+x[15]+"ms "+x[16]
             }
@@ -157,13 +157,13 @@ s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:
                 v8513Csv=v8513MakeCsv(rows)
                 v8513Export.isEnabled=rows.isNotEmpty()
                 v8512Report.text=displaySummary()+
-                    (if(index<selected.size) "\\nLote interrompido: automacao foi ativada." else "")
+                    (if(index<selected.size) "\nLote interrompido: automacao foi ativada." else "")
                 return
             }
             val uri=selected[index]
             val name=v8513Name(uri,"imagem_"+(index+1))
             v8512Report.text="V85.13 processando "+(index+1)+"/"+selected.size+
-                ": "+name+"\\nSem envio. Aguarde o resultado do lote."
+                ": "+name+"\nSem envio. Aguarde o resultado do lote."
             try {
                 service.v8512Bench(uri) { report ->
                     runOnUiThread {
@@ -179,7 +179,7 @@ s=once(s,"    override fun onActivityResult(requestCode:Int,resultCode:Int,data:
         runNext(0)
     }
 
-    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {""")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {''')
 s=once(s,"        super.onActivityResult(requestCode,resultCode,data)\n        if(requestCode!=8512 || resultCode!=RESULT_OK) return","""        super.onActivityResult(requestCode,resultCode,data)
         if(resultCode!=RESULT_OK) return
         if(requestCode==8513) {

@@ -48,12 +48,12 @@ replacement='''    // V85.9: send workload duration hints only for jobs executed
                     }
                 }
             }
-            val started = android.os.SystemClock.uptimeNanos()
+            val started = System.nanoTime()
             try {
                 job.run()
             } finally {
                 v859HintTasks += 1
-                val duration = (android.os.SystemClock.uptimeNanos() - started).coerceAtLeast(1L)
+                val duration = (System.nanoTime() - started).coerceAtLeast(1L)
                 val session = v859HintSession
                 if (session != null) {
                     try {

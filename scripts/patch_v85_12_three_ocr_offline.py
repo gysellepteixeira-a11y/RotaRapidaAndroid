@@ -173,9 +173,6 @@ s=once(s,"    private data class BairroFirstHit(","""
                         val parseMs=SystemClock.elapsedRealtime()-parseStarted
                         val single=text1?.let { parseVisionText(it,composite.height,detected.rowCount) }
                         composite.recycle()
-                        val smaller=Bitmap.createScaledBitmap(
-                            Bitmap.createBitmap(crop,0,0,cageWidth,crop.height),1,1,true)
-                        if(!smaller.isRecycled) smaller.recycle()
                         val reduced=Bitmap.createBitmap((totalW*0.85f).toInt().coerceAtLeast(1),
                             (crop.height*0.85f).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
                         val shrink=android.graphics.Canvas(reduced)

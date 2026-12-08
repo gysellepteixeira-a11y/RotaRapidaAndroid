@@ -177,8 +177,6 @@ end=a.index("        runNext(0)\n",start)+len("        runNext(0)\n")
 loop=r'''        // Same images, balanced ABBA, two passes per OCR executor.
         // Format: OK|status|candidate|reference|singleOCRms|fastWallms|
         //         bairroOCRms|cageOCRms|validationWallms
-        val pattern=listOf(false,true,true,false)
-        val totalRuns=selected.size*pattern.size
         fun runNext(step:Int) {
             if(step>=totalRuns || Prefs.isEnabled(this)) {
                 v8513Working=false

@@ -51,21 +51,5 @@ new_hit="""                        centerY = ((box.top + box.bottom) / (2f * bai
 """
 assert s.count(old_hit)==1, "Expected bairro hit center/top not found"
 s=s.replace(old_hit,new_hit,1)
-# Diagnostic marker at the exact Bairro-first OCR call site.
-old_diag = '''        val started = SystemClock.elapsedRealtime()
-        Prefs.setStatus(
-            this,
-            "BAIRRO PRIMEIRO: $rowCount linhas | faixa ${bairroWidth}px | OCR Bairro..."
-        )
-'''
-new_diag = '''        val started = SystemClock.elapsedRealtime()
-        android.util.Log.i("RR_BAIRRO_AB", "scale=0.80 input=${bairroBitmap.width}x${bairroBitmap.height} source=${bairroWidth}x${denseBitmap.height}")
-        Prefs.setStatus(
-            this,
-            "BAIRRO PRIMEIRO: $rowCount linhas | faixa ${bairroWidth}px | OCR Bairro..."
-        )
-'''
-assert s.count(old_diag) == 1, "Bairro OCR instrumentation anchor missing"
-s = s.replace(old_diag, new_diag, 1)
 p.write_text(s, encoding="utf-8")
-print("V85 experimental bairro OCR input scale 0.80 (fallback original preserved)")
+print("V85 A/B neighborhood OCR 80pct: patch applied")

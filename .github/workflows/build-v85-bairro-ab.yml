@@ -1,4 +1,4 @@
-name: V85 Bairro OCR 80pct A-B TEST
+name: V85 Bairro OCR 80pct A-B TEST v2
 
 on:
   workflow_dispatch:

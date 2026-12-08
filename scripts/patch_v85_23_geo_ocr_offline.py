@@ -214,7 +214,6 @@ end=a.index("        runNext(0)\n",start)+len("        runNext(0)\n")
 replacement=r'''        // One candidate and one reference per image, twice.
         // References use the original V85.19 offline two-OCR reference
         // and are intentionally excluded from candidate wall timing.
-        val total=selected.size*2
         fun runNext(step:Int) {
             if(step>=total || Prefs.isEnabled(this)) {
                 v8513Working=false

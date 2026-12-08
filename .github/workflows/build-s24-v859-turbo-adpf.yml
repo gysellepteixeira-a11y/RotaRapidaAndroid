@@ -1,4 +1,4 @@
-name: S24 V85.10 PARALLEL build
+name: S24 V85.10 PARALLEL build corrected
 
 on:
   push:

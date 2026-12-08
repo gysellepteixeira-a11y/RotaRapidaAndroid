@@ -127,7 +127,7 @@ evaluate=r'''                data class Row(val file:String,val name:String,val 
                 var rejected=0
                 var wrong=0
                 for(row in datasetRows) {
-                    val training=rows.asSequence().filter {it.file!=row.file}
+                    val training=datasetRows.asSequence().filter {it.file!=row.file}
                         .map {it to hd(it.bits,row.bits)}
                         .filter {it.second<Int.MAX_VALUE}
                         .sortedBy {it.second}.take(2).toList()

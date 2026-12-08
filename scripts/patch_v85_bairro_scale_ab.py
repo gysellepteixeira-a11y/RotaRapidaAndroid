@@ -51,18 +51,21 @@ new_hit="""                        centerY = ((box.top + box.bottom) / (2f * bai
 """
 assert s.count(old_hit)==1, "Expected bairro hit center/top not found"
 s=s.replace(old_hit,new_hit,1)
-# Diagnostic marker, without changing correctness or the send logic.
-old_diag='        val started = SystemClock.elapsedRealtime()\n\n        // Comeca o OCR imediatamente; evita SharedPreferences no caminho critico.\n'
-new_diag='        val started = SystemClock.elapsedRealtime()\n        android.util.Log.i("RR_BAIRRO_AB", "scale=0.80 input=${bairroBitmap.width}x${bairroBitmap.height} source=${bairroWidth}x${denseBitmap.height}")\n\n        // Comeca o OCR imediatamente; evita SharedPreferences no caminho critico.\n'
-# This workflow's base does not necessarily include IMAGE TURBO RAW; allow either position.
-if old_diag in s:
-    s=s.replace(old_diag,new_diag,1)
-else:
-    old_diag='        val started = SystemClock.elapsedRealtime()\n        Prefs.setStatus(\n'
-    if old_diag in s:
-        s=s.replace(old_diag,'        val started = SystemClock.elapsedRealtime()\n        android.util.Log.i("RR_BAIRRO_AB", "scale=0.80 input=${bairroBitmap.width}x${bairroBitmap.height} source=${bairroWidth}x${denseBitmap.height}")\n        Prefs.setStatus(\n',1)
-    else:
-        raise AssertionError("Bairro OCR instrumentation anchor missing")
-
+# Diagnostic marker at the exact Bairro-first OCR call site.
+old_diag = '''        val started = SystemClock.elapsedRealtime()
+        Prefs.setStatus(
+            this,
+            "BAIRRO PRIMEIRO: $rowCount linhas | faixa ${bairroWidth}px | OCR Bairro..."
+        )
+'''
+new_diag = '''        val started = SystemClock.elapsedRealtime()
+        android.util.Log.i("RR_BAIRRO_AB", "scale=0.80 input=${bairroBitmap.width}x${bairroBitmap.height} source=${bairroWidth}x${denseBitmap.height}")
+        Prefs.setStatus(
+            this,
+            "BAIRRO PRIMEIRO: $rowCount linhas | faixa ${bairroWidth}px | OCR Bairro..."
+        )
+'''
+assert s.count(old_diag) == 1, "Bairro OCR instrumentation anchor missing"
+s = s.replace(old_diag, new_diag, 1)
 p.write_text(s, encoding="utf-8")
 print("V85 experimental bairro OCR input scale 0.80 (fallback original preserved)")

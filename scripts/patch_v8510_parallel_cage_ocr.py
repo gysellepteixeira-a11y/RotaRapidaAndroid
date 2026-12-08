@@ -191,8 +191,12 @@ section=section.replace(needle,replacement,1)
 s=s[:a]+section+s[b:]
 s=once(s,'        v857OcrExecutor.shutdown()','''        try { v8510CageRecognizer.close() } catch (_: Throwable) {}
         v857OcrExecutor.shutdown()''')
-s=once(s,'            appendLine("RESUMO")','''            appendLine("V85.10 PARALLEL | aceitos="+v8510CageParallelUsed+" | fallback="+v8510CageParallelFallback+" | ultimo="+v8510CageParallelLastReason+" | duracao="+v8510CageParallelLastMs+"ms")
+reportStart=s.index("    private fun idReport(")
+reportEnd=s.index("    private fun ",reportStart+25)
+report=s[reportStart:reportEnd]
+report=once(report,'            appendLine("RESUMO")','''            appendLine("V85.10 PARALLEL | aceitos="+v8510CageParallelUsed+" | fallback="+v8510CageParallelFallback+" | ultimo="+v8510CageParallelLastReason+" | duracao="+v8510CageParallelLastMs+"ms")
             appendLine("RESUMO")''')
+s=s[:reportStart]+report+s[reportEnd:]
 gradle=once(gradle,'applicationIdSuffix = ".s24turbov859"','applicationIdSuffix = ".s24parallelv8510"')
 gradle=once(gradle,'versionCode = 859','versionCode = 8510')
 gradle=once(gradle,'versionName = "85.9-s24-adpf-ocr-hints"','versionName = "85.10-s24-parallel-cage-ocr"')

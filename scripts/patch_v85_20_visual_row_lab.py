@@ -149,8 +149,8 @@ addition=r'''                val samples=v8513Results.mapNotNull { (tag,result) 
 assert marker in a
 a=a.replace(marker,addition+'                v8512Report.text="V85.20 VISUAL ROW LAB\\n"+',1)
 a=once(a,
-    '''                    "\nExporte o CSV e envie para analise."+''',
-    '''                    "\nExporte o CSV e envie para analise."+visualSummary+''')
+    r'''                    "\nExporte o CSV e envie para analise."+''',
+    r'''                    "\nExporte o CSV e envie para analise."+visualSummary+''')
 grad=once(grad,'applicationIdSuffix = ".s24fastfirstv8519"',
           'applicationIdSuffix = ".s24visualrowv8520"')
 grad=once(grad,"versionCode = 8519","versionCode = 8520")

@@ -29,7 +29,7 @@ s=once(s,"    @Volatile private var v8512BenchBusy=false",'''    private var v85
     }
     @Volatile private var v8512BenchBusy=false''')
 s=once(s,"fun v8512Bench(uri:android.net.Uri, finished:(String)->Unit) {",
-    "fun v8512Bench(uri:android.net.Uri, finished:(String)->Unit, modeB:Boolean=false) {")
+    "fun v8512Bench(uri:android.net.Uri, modeB:Boolean=false, finished:(String)->Unit) {")
 s=once(s,"        v8512BenchBusy=true\n        val totalAt=SystemClock.elapsedRealtime()",
     '''        v8512BenchBusy=true
         val engine=try { if(modeB) v8518EngineB() else recognizer } catch(error:Throwable) {
@@ -94,12 +94,12 @@ loop=r'''        // ABBA for each image: alternate modes, two repeats per mode.
             v8512Report.text="V85.18 OCR A/B "+(step+1)+"/"+totalRuns+
                 "\n"+name+" | "+mode+" "+repeat+" | sem envio"
             try {
-                service.v8512Bench(uri, { report ->
+                service.v8512Bench(uri, modeB) { report ->
                     runOnUiThread {
                         v8513Results.add(mode+"|"+repeat+"|"+name to report)
                         runNext(step+1)
                     }
-                }, modeB)
+                }
             } catch(error:Exception) {
                 v8513Results.add(mode+"|"+repeat+"|"+name to ("ERRO: "+error.message))
                 runNext(step+1)
@@ -118,7 +118,7 @@ strings=strings.replace("Rota Rápida (V85.13 OCR LOTE OFFLINE)",
     "Rota Rápida (V85.18 BENCHMARK AB)")
 ET.fromstring(strings)
 assert "engine.process(InputImage.fromBitmap(bmp,0))" in s
-assert "service.v8512Bench(uri, { report ->" in a
+assert "service.v8512Bench(uri, modeB) { report ->" in a
 assert 'sendSmsOnlyV664(' not in s
 p.write_text(s,encoding="utf-8")
 q.write_text(a,encoding="utf-8")

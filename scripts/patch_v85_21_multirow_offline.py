@@ -111,8 +111,8 @@ evaluate=r'''                data class Row(val file:String,val name:String,val 
                     }
                     byFile[file]=rows
                 }
-                val rows=byFile.values.flatten()
-                val classes=rows.groupBy {it.name}
+                val datasetRows=byFile.values.flatten()
+                val classes=datasetRows.groupBy {it.name}
                     .mapValues {(_,r)->r.map {it.file}.distinct().size}
                 fun hd(a:ByteArray,b:ByteArray):Int {
                     if(a.size!=b.size) return Int.MAX_VALUE
@@ -126,7 +126,7 @@ evaluate=r'''                data class Row(val file:String,val name:String,val 
                 var unsupported=0
                 var rejected=0
                 var wrong=0
-                for(row in rows) {
+                for(row in datasetRows) {
                     val training=rows.asSequence().filter {it.file!=row.file}
                         .map {it to hd(it.bits,row.bits)}
                         .filter {it.second<Int.MAX_VALUE}
@@ -145,7 +145,7 @@ evaluate=r'''                data class Row(val file:String,val name:String,val 
                     if(first.second>40 || gap<12) {rejected++;continue}
                     if(first.first.name==row.name) matched++ else wrong++
                 }
-                val rowSummary="\nV85.21 TODAS LINHAS: "+rows.size+
+                val rowSummary="\nV85.21 TODAS LINHAS: "+datasetRows.size+
                     " templates OCR, arquivos="+byFile.size+
                     " | classes_com_2_arquivos="+classes.count {it.value>=2}+
                     "\nLOFO avaliadas="+evaluated+

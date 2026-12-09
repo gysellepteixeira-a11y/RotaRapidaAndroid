@@ -1,0 +1,105 @@
+name: V85.25 DENSE OCR EXPERIMENTAL (S24)
+
+on:
+  push:
+    branches:
+      - fix/v85-25-dense-experimental-ocr
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout experimental V85.1-derived source
+        uses: actions/checkout@v4
+
+      - name: Configure Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configure Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Verify V85.1 editable priorities, experimental integration and group gate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path('app/src/main/java/com/gy/rotarapida')
+          prefs=(root/'Prefs.kt').read_text()
+          parser=(root/'RouteParser.kt').read_text()
+          service=(root/'WhatsRouteAccessibilityService.kt').read_text()
+          gradle=Path('app/build.gradle.kts').read_text()
+          assert 'fun neighborhoods(context: Context)' in prefs
+          assert 'fun configurePriorities(names: List<String>)' in parser
+          assert 'RouteParser.matchPriority(text)' in service
+          assert 'AgencyMarkers.select' in (root/'ExperimentalGeometry.kt').read_text()
+          pipeline=(root/'ExperimentalImagePipeline.kt').read_text()
+          assert 'PADDING' in pipeline and 'cell(raster, grid' in pipeline
+          assert 'fun runOriginalOcr' in service
+          assert 'ROSARIO_B03' in service
+          assert 'isTargetGroup(items, configuredGroup)' in service
+          layout=Path('app/src/main/res/layout/activity_main.xml').read_text()
+          import xml.etree.ElementTree as ET
+          rootxml=ET.fromstring(layout)
+          ns='{http://schemas.android.com/apk/res/android}'
+          group=[e for e in rootxml.iter() if e.attrib.get(ns+'id')=='@+id/editGroupName']
+          save=[e for e in rootxml.iter() if e.attrib.get(ns+'id')=='@+id/buttonSave']
+          assert len(group)==1 and len(save)==1
+          assert save[0].attrib.get(ns+'visibility') != 'gone', 'Save button hidden'
+          assert 'android:visibility="visible"' in layout, 'Group input parent must be visible'
+          assert 'BLOQUEADO: nome do grupo de testes vazio' in service
+          assert 'BLOQUEADO: grupo atual diferente do grupo de testes' in service
+          assert 'val denseImage = crop' in service
+          assert 'ExperimentalImagePipeline(recognizer).run(denseImage)' in service
+          assert 'runDenseV851Fallback()' in service
+          assert 'V85.25 OCR | caminho=$v8525OcrPath' in service
+          assert 'v8525OcrPath="FALLBACK_V85.1"' in service
+          assert 'v8525OcrPath="EXPERIMENTAL"' in service
+          assert 'versionCode = 8525' in gradle and 'versionName = "85.25-test"' in gradle
+          assert 'applicationIdSuffix = ".v8525test"' in gradle
+          assert 'sendSmsOnlyV664' not in service and 'SmsRelay' not in service
+          # Reject accidental return to the historical parser with fixed 11 towns.
+          defaults=re.search(r'DEFAULT_NEIGHBORHOODS_V55\s*=\s*listOf\((.*?)\)',prefs,re.S)
+          assert defaults and len(re.findall(r'"[^"]+"',defaults.group(1))) == 6
+          print('V85.1 editable priority source, V85.24 modules, fallback, group gate and separate ID verified')
+          PY
+
+      - name: Run parser, cage and geometry unit tests and build release APK
+        run: gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace
+
+      - name: Verify release APK identity and signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release.apk | tee apk-badging.txt
+          grep -F "name='com.gy.rotarapida.v8525test'" apk-badging.txt
+          grep -F "Rota Rápida (V85.25 TESTE)" apk-badging.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          tests=list(Path('app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'))
+          assert tests, 'JUnit result XML missing'
+          totals={k:0 for k in ('tests','failures','errors')}
+          for p in tests:
+              x=ET.parse(p).getroot()
+              for k in totals: totals[k]+=int(x.attrib.get(k,0))
+          assert totals['tests'] >= 15 and totals['failures']==totals['errors']==0, totals
+          print('Release unit tests:', totals)
+          PY
+
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RotaRapida-V85.25-DENSE-OCR-EXPERIMENTAL-S24
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

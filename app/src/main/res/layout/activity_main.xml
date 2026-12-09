@@ -29,8 +29,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:visibility="gone"
-            android:hint="Nome exato do grupo do WhatsApp">
+            android:visibility="visible"
+            android:hint="Nome exato do grupo de TESTE do WhatsApp">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/editGroupName"
@@ -44,8 +44,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:visibility="gone"
-            android:text="Salvar grupo" />
+            android:visibility="visible"
+            android:text="Salvar grupo de testes" />
 
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchEnabled"

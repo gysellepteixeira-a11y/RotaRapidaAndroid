@@ -2847,15 +2847,93 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             crop = scaled
         }
 
-        readDenseBairroFirst(
-            media = media,
-            denseBitmap = crop,
-            rowCount = detected.rowCount,
-            widthRatio = detected.widthRatio,
-            agencyRatio = detected.agencyRatio,
-            decodeMs = decodeMs,
-            scanMs = detected.scanMs
-        )
+        // V85.25: the main V85.1 image path is DENSE_CHECK > BAIRRO_FIRST.
+        // Try V85.24 on the already filtered bitmap; keep the original crop alive
+        // until either validation succeeds or the unchanged V85.1 OCR takes over.
+        val denseImage = crop
+        fun runDenseV851Fallback() {
+            if (!processing) {
+                try { if (!denseImage.isRecycled) denseImage.recycle() } catch (_: Throwable) {}
+                return
+            }
+            tracePathV67("BAIRRO_FIRST")
+            readDenseBairroFirst(
+                media = media,
+                denseBitmap = denseImage,
+                rowCount = detected.rowCount,
+                widthRatio = detected.widthRatio,
+                agencyRatio = detected.agencyRatio,
+                decodeMs = decodeMs,
+                scanMs = detected.scanMs
+            )
+        }
+        if (!Prefs.isEnabled(this) || !Prefs.searchArmed(this) || !isConfiguredGroupActive()) {
+            v8525OcrPath="BLOQUEADO"
+            v8525OcrReason="GRUPO_OU_AUTOMACAO_NAO_CONFIRMADO"
+            Prefs.appendExperimentalDiagnostic(this, "V85.25 OCR: grupo ou automação não confirmados; sem envio.")
+            try { if (!denseImage.isRecycled) denseImage.recycle() } catch (_: Throwable) {}
+            finishFileOnlyFailure("V85.25: grupo de testes ou automação não confirmados; imagem não enviada.")
+            return
+        }
+        val experimentalStarted = SystemClock.elapsedRealtime()
+        v8525OcrPath="EXPERIMENTAL_EM_CURSO"
+        v8525OcrReason="DENSE_CHECK"
+        ExperimentalImagePipeline(recognizer).run(denseImage) { result ->
+            if (!processing) {
+                try { if (!denseImage.isRecycled) denseImage.recycle() } catch (_: Throwable) {}
+                return@run
+            }
+            v8525ExperimentalMs=(SystemClock.elapsedRealtime()-experimentalStarted).coerceAtLeast(0L)
+            v8525GeometryMs=result.geometryMs
+            v8525OcrMs=result.ocrMs
+            val route = result.route
+            val rosarioB03 = route != null &&
+                RouteParser.normalize(route.neighborhood).contains("rosar") &&
+                route.cage.equals("b03", ignoreCase=true)
+            v8525OcrReason=if (rosarioB03) "ROSARIO_B03" else result.reason
+            if (route == null || rosarioB03) {
+                v8525OcrPath="FALLBACK_V85.1"
+                Prefs.appendExperimentalDiagnostic(
+                    this,
+                    "V85.25 DENSE | caminho=FALLBACK_V85.1 motivo=$v8525OcrReason " +
+                        "geometria=${v8525GeometryMs}ms OCRexperimental=${v8525OcrMs}ms " +
+                        "tempoExperimental=${v8525ExperimentalMs}ms"
+                )
+                runDenseV851Fallback()
+                return@run
+            }
+            // The same group and send guards used by the V85.1 send flow.
+            if (!isConfiguredGroupActive()) {
+                v8525OcrPath="BLOQUEADO"
+                v8525OcrReason="GRUPO_MUDOU"
+                try { if (!denseImage.isRecycled) denseImage.recycle() } catch (_: Throwable) {}
+                finishFileOnlyFailure("V85.25: grupo mudou durante OCR; imagem não enviada.")
+                return@run
+            }
+            v8525OcrPath="EXPERIMENTAL"
+            v8525OcrReason="VALIDADO"
+            Prefs.appendExperimentalDiagnostic(
+                this,
+                "V85.25 DENSE | caminho=EXPERIMENTAL bairro=${route.neighborhood} " +
+                    "gaiola=${route.cage} geometria=${v8525GeometryMs}ms " +
+                    "OCRexperimental=${v8525OcrMs}ms tempoExperimental=${v8525ExperimentalMs}ms"
+            )
+            try { if (!denseImage.isRecycled) denseImage.recycle() } catch (_: Throwable) {}
+            if (isDuplicate(route)) {
+                finishFileOnlyFailure("V85.25: arquivo repetido ignorado.")
+            } else {
+                if (idOn) {
+                    idBairro=SystemClock.elapsedRealtime()
+                    idBairroOcr=result.ocrMs
+                    idNeighborhood=route.neighborhood
+                    idCage=idBairro
+                    idCageOcr=0L
+                    idCageText=route.cage
+                    idRoute=idBairro
+                }
+                sendRouteInCurrentChat(route)
+            }
+        }
     }
 
 
@@ -6129,8 +6207,17 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         tdV22FirstLate=-1L; tdV22LastLate=-1L; tdV22MaxLate=0L
     }
 
+    // Separate trace so the final v19 report cannot overwrite the experimental result.
+    private var v8525OcrPath = "NAO_EXECUTADO"
+    private var v8525OcrReason = "NAO_INICIADO"
+    private var v8525GeometryMs = 0L
+    private var v8525ExperimentalMs = 0L
+    private var v8525OcrMs = 0L
+
     private fun idBegin(start:Long, found:Long, mediaMs:Long, height:Int){
         idOn=true; idStart=start; idMediaFound=found; idMediaStore=mediaMs; idHeight=height
+        v8525OcrPath="NAO_EXECUTADO"; v8525OcrReason="NAO_INICIADO"
+        v8525GeometryMs=0L; v8525ExperimentalMs=0L; v8525OcrMs=0L
         idDecode=0; idScan=0; idBairro=0; idBairroOcr=0; idCage=0; idCageOcr=0; idRoute=0
         idSend=0; idSendCollect=0; idEditor=0; idSet=0; idFilled=0; idReady=0; idReadyFound=0; idReadyPoll=0
         idClicked=0; idAction=0; idConfirmCollect=0; idConfirmPoll=0; idConfirmed=0
@@ -6312,6 +6399,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             appendLine("V83 BAIRRO | recorte=V81_ORIGINAL | trim=REMOVIDO")
             appendLine("V84 WARM | tipo="+v84WarmKind+" | completos="+v84WarmFullCount+" | total="+v84WarmCount+" | detector="+v84WarmScanMs+"ms | detectorAceito="+v84WarmScanOk+" | OCRconcorrenteInicio="+v84WarmOverlapAtRoute+" | intervalo=15s | completo=60s | standbyCarregando=true")
             appendLine("V84 AB | solicitado="+v84Requested+" | usado="+v82DecodeMode+" | fd="+v82FdMs+"ms | stream="+v82StreamMs+"ms")
+            appendLine("V85.25 OCR | caminho=$v8525OcrPath | motivo=$v8525OcrReason | geometria=${v8525GeometryMs}ms | OCRexperimental=${v8525OcrMs}ms | tempoExperimental=${v8525ExperimentalMs}ms")
             appendLine("RESUMO")
             appendLine("media->rota=${idD(idMediaFound,idRoute)}")
             appendLine("bairro->gaiola=${idD(idBairro,idCage)}")

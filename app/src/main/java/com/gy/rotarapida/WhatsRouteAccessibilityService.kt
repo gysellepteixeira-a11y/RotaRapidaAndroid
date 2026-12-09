@@ -2794,6 +2794,55 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         }
 
         val decodeMs = SystemClock.elapsedRealtime() - decodeStarted
+        // The V85.1 dense path bypassed V85.25 entirely. Run the experimental
+        // reader against the original decoded image, and preserve this bitmap
+        // for the V85.1 dense fallback until all ML Kit callbacks complete.
+        val experimentStart = SystemClock.elapsedRealtime()
+        ExperimentalImagePipeline(recognizer).run(source) { result ->
+            if (!processing) {
+                try { if (!source.isRecycled) source.recycle() } catch (_: Throwable) {}
+                return@run
+            }
+            val elapsed = (SystemClock.elapsedRealtime() - experimentStart).coerceAtLeast(0L)
+            val candidate = result.route
+            val forceOriginal = candidate != null &&
+                RouteParser.normalize(candidate.neighborhood).contains("rosar") &&
+                candidate.cage.equals("b03", ignoreCase = true)
+            val fallback = candidate == null || forceOriginal
+            Prefs.recordExperimentalOcrResult(
+                this,
+                "executado=true | caminho=DENSE_CHECK>OCR_V85.25 | " +
+                    "geometria=${result.geometryMs}ms | OCRexperimental=${result.ocrMs}ms | " +
+                    "totalExperimental=${elapsed}ms | fallback=${if (fallback) "OCR_V85.1_DENSO" else "nao"} | " +
+                    "motivo=${if (forceOriginal) "ROSARIO_B03" else result.reason} | " +
+                    "rota=${candidate?.neighborhood.orEmpty()}->${candidate?.cage.orEmpty()}"
+            )
+            if (!fallback && candidate != null) {
+                try { if (!source.isRecycled) source.recycle() } catch (_: Throwable) {}
+                if (!isConfiguredGroupActive()) {
+                    finishFileOnlyFailure("Grupo mudou durante OCR experimental; imagem não enviada.")
+                } else if (isDuplicate(candidate)) {
+                    finishFileOnlyFailure("Arquivo repetido ignorado | OCR V85.25")
+                } else {
+                    tracePathV67("OCR_V85_25")
+                    idRoute = SystemClock.elapsedRealtime()
+                    idNeighborhood = candidate.neighborhood
+                    idCageText = candidate.cage
+                    sendRouteInCurrentChat(candidate)
+                }
+            } else {
+                readMediaLargeColorCropV851Decoded(media, source, decodeMs)
+            }
+        }
+    }
+
+    private fun readMediaLargeColorCropV851Decoded(
+        media: MediaImage, source: Bitmap, decodeMs: Long
+    ) {
+        if (!processing) {
+            try { if (!source.isRecycled) source.recycle() } catch (_: Throwable) {}
+            return
+        }
         val v78ScanCpuAt=SystemClock.currentThreadTimeMillis()
         val traceScanStartV67=SystemClock.elapsedRealtime()
         val detected = detectLargeTableCrop(source)

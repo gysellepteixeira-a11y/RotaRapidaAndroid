@@ -21,7 +21,7 @@ android {
         versionName = "85.25-pair-lab"
     }
     buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("debug") }
-    sourceSets["main"].java.srcDir(shared)
+    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/reference"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

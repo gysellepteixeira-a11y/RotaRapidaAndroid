@@ -22,13 +22,13 @@ class V8525V851CompatibilityTest {
         val winner = RouteParser.parsePlainTexts(
             listOf("E06 Eurico", "B03 Rosário de Fátima", "A26 Mata da Praia")
         )
-        assertEquals(RouteResult("Mata da Praia", "a26", 0), winner)
+        assertEquals(RouteResult("Mata da Praia", "A26", 0), winner)
     }
 
     @Test fun rosarioB03RemainsReadableByTheOriginalParserFallback() {
         RouteParser.configurePriorities(Prefs.defaultNeighborhoods())
         assertEquals(
-            RouteResult("Rosario", "b03", 1),
+            RouteResult("Rosario", "B03", 1),
             RouteParser.parsePlainTexts(listOf("B03 Rosário de Fátima"))
         )
         assertNull(RouteParser.parsePlainTexts(listOf("Rosario sem gaiola")))

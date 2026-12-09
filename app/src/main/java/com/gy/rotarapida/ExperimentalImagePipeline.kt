@@ -4,12 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognizer
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 internal data class ExperimentalImageResult(
@@ -18,16 +21,28 @@ internal data class ExperimentalImageResult(
 
 /** The V85.25 image path. It owns only crops it creates; the caller retains its input bitmap. */
 internal class ExperimentalImagePipeline(private val recognizer: TextRecognizer) {
+    private companion object {
+        val geometryWorker = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "v8525-image-geometry").apply { isDaemon = true }
+        }
+        val mainHandler = Handler(Looper.getMainLooper())
+    }
+
     private val exactCode = Regex("""([A-Z])\s*[-‐‑–]?\s*([0-9]{2})""")
 
     fun run(bitmap: Bitmap, callback: (ExperimentalImageResult) -> Unit) {
+        geometryWorker.execute { runWorker(bitmap, callback) }
+    }
+
+    private fun runWorker(bitmap: Bitmap, callback: (ExperimentalImageResult) -> Unit) {
         val owned = Collections.newSetFromMap(IdentityHashMap<Bitmap, Boolean>())
         var geometryMs = 0L
         var ocrMs = 0L
         fun own(bitmap: Bitmap): Bitmap { owned.add(bitmap); return bitmap }
         fun finish(route: RouteResult?, reason: String) {
             owned.forEach { if (!it.isRecycled) it.recycle() }
-            callback(ExperimentalImageResult(route, reason, geometryMs, ocrMs))
+            val result = ExperimentalImageResult(route, reason, geometryMs, ocrMs)
+            mainHandler.post { callback(result) }
         }
         try {
             if (bitmap.isRecycled || bitmap.width < 200 || bitmap.height < 45 ||

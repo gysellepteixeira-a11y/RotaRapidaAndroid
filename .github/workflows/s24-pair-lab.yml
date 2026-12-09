@@ -13,6 +13,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.10.2'}
       - run: gradle :lab:testReleaseUnitTest :lab:assembleRelease
+      - name: Enable KVM for the API 35 picker tests
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise Android system pickers and selection errors
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: gradle :lab:connectedDebugAndroidTest
+      - name: Preserve UI test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: picker-test-results
+          path: lab/build/reports/androidTests/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: S24-OCR-AB

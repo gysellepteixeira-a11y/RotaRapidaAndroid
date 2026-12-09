@@ -1,6 +1,10 @@
 package com.gy.rotarapida
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.ActivityNotFoundException
+import android.view.WindowInsets
 import android.os.Bundle
 import android.os.SystemClock
 import android.content.Intent
@@ -22,7 +26,7 @@ internal fun percentile(ms: List<Double>, q: Double): Double? {
         else sorted[(ceil(q*sorted.size).toInt()-1).coerceIn(sorted.indices)]
 }
 
-class PairActivity : Activity() {
+class PairActivity : ComponentActivity() {
     private val rec by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val inputs = linkedMapOf<String,Uri>()
     private lateinit var summary: TextView
@@ -31,6 +35,16 @@ class PairActivity : Activity() {
     private lateinit var fake: CheckBox
     private lateinit var select: Button
     private lateinit var run: Button
+    private lateinit var filesButton: Button
+    private lateinit var selectionState: TextView
+    private lateinit var formError: TextView
+    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { accept(it) }
+    private val documents = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { accept(it) }
+    private val export = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) runCatching {
+            requireNotNull(contentResolver.openOutputStream(uri)).use { out -> log.inputStream().use { it.copyTo(out) } }
+        }.onFailure { formError.text="Falha ao exportar o relatório." }
+    }
     private var active = false
     private val log by lazy { File(filesDir,"last-benchmark.txt") }
     private val standard = listOf("Eurico","Rosario","Manoel Plaza","Mata da Praia","Praia da Baleia","Morada de Laranjeiras")
@@ -41,69 +55,129 @@ class PairActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,24,24,24) }
-        setContentView(ScrollView(this).apply { addView(panel) })
+        panel.isFocusableInTouchMode = true
+        panel.requestFocus()
+        window.setDecorFitsSystemWindows(false)
+        setContentView(ScrollView(this).apply {
+            setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+            addView(panel)
+        })
         fun label(s:String) = TextView(this).apply { text=s; panel.addView(this) }
         fun button(s:String) = Button(this).apply { text=s; panel.addView(this) }
         select=button("Selecionar imagens")
-        select.setOnClickListener { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            type="image/*"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
-        },1) }
+        filesButton=button("Selecionar em Arquivos")
+        selectionState=label("")
+        showSelection()
+        select.setOnClickListener {
+            openPicker("Galeria") { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        }
+        filesButton.setOnClickListener { openPicker("Arquivos") { documents.launch(arrayOf("image/*")) } }
         label("Prioridades, uma por linha")
         names=EditText(this).apply { setText(standard.joinToString("\n")); panel.addView(this) }
         fake=CheckBox(this).apply { text="Incluir FAKE conforme a configuração do teste"; panel.addView(this) }
         label("Confira o gabarito antes de medir. Use arquivo|bairro|gaiola ou arquivo|-. C14 precisa de conferência visual.")
         truth=EditText(this).apply { panel.addView(this) }
         run=button("Medir 20 pares por imagem")
+        formError=label("")
         run.setOnClickListener { if (!active) start() }
         button("Ver últimas execuções").setOnClickListener {
             val lines=if(log.exists()) log.readLines().takeLast(40) else emptyList()
             summary.text=lines.joinToString("\n")
         }
         button("Exportar relatório completo").setOnClickListener {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                type="text/plain"; putExtra(Intent.EXTRA_TITLE,"S24-OCR-AB.txt")
-            },2)
+            if (log.exists()) openPicker("exportação") { export.launch("S24-OCR-AB.txt") }
+            else formError.text="Ainda não há relatório para exportar."
         }
         summary=label(getPreferences(0).getString("summary","Selecione as imagens do ensaio.").orEmpty())
         summary.setTextIsSelectable(true)
+        if (state != null) {
+            val keys=state.getStringArrayList("files").orEmpty()
+            val uris=state.getStringArrayList("uris").orEmpty()
+            keys.zip(uris).forEach { (key,uri) -> inputs[key]=Uri.parse(uri) }
+            names.setText(state.getString("priorities") ?: names.text)
+            truth.setText(state.getString("truth").orEmpty())
+            fake.isChecked=state.getBoolean("fake")
+            showSelection()
+        }
     }
 
-    override fun onActivityResult(code:Int,result:Int,data:Intent?) {
-        super.onActivityResult(code,result,data)
-        if(result!=RESULT_OK || data==null) return
-        if(code==2) {
-            data.data?.let { uri -> if (log.exists()) contentResolver.openOutputStream(uri)?.use { out ->
-                log.inputStream().use { it.copyTo(out) }
-            } }
+    private fun countText() = if(inputs.size==1) "1 imagem selecionada" else "${inputs.size} imagens selecionadas"
+
+    private fun showSelection(message:String="") {
+        selectionState.text=listOf(countText(),message).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    private fun openPicker(source:String, launch:()->Unit) {
+        try { launch() }
+        catch (e:ActivityNotFoundException) { pickerError(source) }
+        catch (e:SecurityException) { pickerError(source) }
+    }
+
+    private fun pickerError(source:String) {
+        val hint=if(source=="Galeria") "Toque em Selecionar em Arquivos." else "Tente Selecionar imagens."
+        val message="Não foi possível abrir $source. $hint"
+        showSelection(message)
+        formError.text=message
+    }
+
+    private fun accept(uris:List<Uri>) {
+        if (active) return
+        if (uris.isEmpty()) {
+            showSelection("Seleção cancelada ou vazia.")
             return
         }
-        if(code!=1 || active) return
-        val clip=data.clipData
-        val uris=if(clip!=null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
-        inputs.clear()
-        for (u in uris.distinct()) {
-            val name=contentResolver.query(u,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
-                if(it.moveToFirst()) it.getString(0) else null
-            } ?: u.lastPathSegment.orEmpty()
-            if(name in inputs || '|' in name || '\n' in name) {
-                inputs.clear(); summary.text="Seleção com nomes inválidos ou repetidos."; return
+        val incoming=linkedMapOf<String,Uri>()
+        for ((i,uri) in uris.distinct().withIndex()) {
+            var filename="imagem ${i+1}"
+            try {
+                filename=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+                    if(it.moveToFirst()) it.getString(0) else null
+                }?.takeIf { it.isNotBlank() } ?: filename
+                val problem=when {
+                    filename.any { it in "|\r\n" } -> "O nome de $filename contém um separador do gabarito."
+                    filename in incoming -> "Duas imagens têm o nome $filename. Renomeie uma delas."
+                    else -> null
+                }
+                if(problem!=null) { showSelection(problem); return }
+                contentResolver.openInputStream(uri)?.use { require(it.read()!=-1) } ?: error("empty stream")
+                incoming[filename]=uri
+            } catch (e:Exception) {
+                showSelection("Não foi possível ler $filename. Selecione a imagem novamente.")
+                return
             }
-            inputs[name]=u
         }
-        truth.setText(inputs.keys.joinToString("\n") { f ->
+        val old=truth.text.lines().associateBy { it.substringBefore('|') }
+        val draft=incoming.map { (f,uri) ->
+            val existing=old[f]?.takeIf { inputs[f]==uri }
             val key=Regex("WA([0-9]{4})\\.jpg$",RegexOption.IGNORE_CASE).find(f)?.groupValues?.get(1)
-            f+"|"+(fixtures[key] ?: "?")
-        })
+            existing ?: (f+"|"+(fixtures[key] ?: "?"))
+        }
+        inputs.clear(); inputs.putAll(incoming)
+        truth.setText(draft.joinToString("\n"))
+        formError.text=""
+        showSelection()
+    }
+
+    override fun onSaveInstanceState(out:Bundle) {
+        super.onSaveInstanceState(out)
+        out.putStringArrayList("files",ArrayList(inputs.keys))
+        out.putStringArrayList("uris",ArrayList(inputs.values.map { it.toString() }))
+        out.putString("truth",truth.text.toString())
+        out.putString("priorities",names.text.toString())
+        out.putBoolean("fake",fake.isChecked)
     }
 
     private data class Sample(val file:String,val arm:String,val round:Int,val key:String,val ms:Double,val ok:Boolean)
     private fun start() {
         val priorities=names.text.lines().map { it.trim() }.filter { it.isNotBlank() }
-        val expected=truth.text.lines().associate { it.substringBefore('|') to it.substringAfter('|',"").trim() }
-        if(inputs.isEmpty() || expected.keys!=inputs.keys || priorities.isEmpty() ||
-            expected.values.any { it!="-" && (it.substringBefore('|') !in priorities || !Regex("[A-Z][0-9]{2}").matches(it.substringAfter('|',""))) }) {
-            summary.text="Confira as imagens, as prioridades e todas as linhas do gabarito."; return
-        }
+        val validated=validateAnswers(inputs.keys,priorities,truth.text.toString())
+        formError.text=validated.errors.joinToString("\n")
+        if(validated.errors.isNotEmpty()) return
+        val expected=validated.answers
         RouteParser.configurePriorities(priorities)
         val includeFake=fake.isChecked
         fun ns()=SystemClock.elapsedRealtimeNanos()
@@ -119,11 +193,11 @@ class PairActivity : Activity() {
             "prioridades="+priorities.joinToString("|")+" fake="+includeFake+"\n"+truth.text+"\n")
         active=true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        select.isEnabled=false; run.isEnabled=false; truth.isEnabled=false; names.isEnabled=false; fake.isEnabled=false
+        filesButton.isEnabled=false; select.isEnabled=false; run.isEnabled=false; truth.isEnabled=false; names.isEnabled=false; fake.isEnabled=false
         fun stop(msg:String) {
             active=false
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            select.isEnabled=true; run.isEnabled=true; truth.isEnabled=true; names.isEnabled=true; fake.isEnabled=true
+            filesButton.isEnabled=true; select.isEnabled=true; run.isEnabled=true; truth.isEnabled=true; names.isEnabled=true; fake.isEnabled=true
             summary.text=msg; log.appendText(msg+"\n"); getPreferences(0).edit().putString("summary",msg).apply()
         }
         fun next(index:Int) {

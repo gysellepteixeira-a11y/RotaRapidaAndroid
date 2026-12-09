@@ -1208,6 +1208,12 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         val items = collectNodeItems(root)
         val configuredGroup = Prefs.groupName(this)
         if (configuredGroup.isBlank() || !isTargetGroup(items, configuredGroup)) {
+            val reason = if (configuredGroup.isBlank()) {
+                "BLOQUEADO: nome do grupo de testes vazio. Abra o app e toque em Salvar grupo de testes."
+            } else {
+                "BLOQUEADO: conversa atual não corresponde ao grupo de testes configurado."
+            }
+            if (Prefs.status(this) != reason) Prefs.setStatus(this, reason)
             previousTexts = textSignatures(items)
             previousFastTexts = items.asSequence().map { it.text }.filter { it.isNotBlank() }.toSet()
             primed = true
@@ -2392,9 +2398,16 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                     }
                 }
             } else {
-                // The group may change while the source image is being decoded.
+                // Never send outside the configured group; report the rejection in-app.
+                val reason = when {
+                    groupAtStart.isBlank() -> "BLOQUEADO: configure o grupo de testes no aplicativo."
+                    !groupConfirmed -> "BLOQUEADO: grupo atual diferente do grupo de testes; OCR cancelado."
+                    !Prefs.isEnabled(this) -> "BLOQUEADO: automação desativada."
+                    else -> "BLOQUEADO: procura de rotas desarmada."
+                }
+                Prefs.appendExperimentalDiagnostic(this, reason)
                 try { if (!filteredBitmap.isRecycled) filteredBitmap.recycle() } catch (_: Throwable) {}
-                finishFileOnlyFailure("Grupo configurado não confirmado; imagem cancelada.")
+                finishFileOnlyFailure(reason)
             }
         } catch (error: Throwable) {
             Prefs.setStatus(

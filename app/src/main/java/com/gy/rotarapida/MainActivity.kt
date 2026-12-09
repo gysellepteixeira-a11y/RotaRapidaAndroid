@@ -15,10 +15,16 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
+    private lateinit var diagnostics: TextView
 
     private val refreshStatus = object : Runnable {
         override fun run() {
             status.text = Prefs.status(this@MainActivity)
+            diagnostics.text = getSharedPreferences("rota_rapida", MODE_PRIVATE).all
+                .filterKeys { it.startsWith("diagnostic.") }
+                .entries.sortedByDescending { it.key.substringAfterLast('.').toLongOrNull() ?: 0L }
+                .take(5).joinToString("\n\n") { it.value?.toString().orEmpty() }
+                .ifBlank { "Sem execuções registradas." }
             handler.postDelayed(this, 500)
         }
     }
@@ -32,9 +38,12 @@ class MainActivity : AppCompatActivity() {
         val enabled = findViewById<SwitchCompat>(R.id.switchEnabled)
         val accessibility = findViewById<Button>(R.id.buttonAccessibility)
         status = findViewById(R.id.textStatus)
+        diagnostics = findViewById(R.id.textDiagnostics)
+        val experimental = findViewById<SwitchCompat>(R.id.switchV8525Experimental)
 
         group.setText(Prefs.groupName(this))
         enabled.isChecked = Prefs.isEnabled(this)
+        experimental.isChecked = Prefs.isV8525ExperimentalEnabled(this)
 
         save.setOnClickListener {
             Prefs.setGroupName(this, group.text?.toString().orEmpty())
@@ -60,6 +69,18 @@ class MainActivity : AppCompatActivity() {
                         "Automação desligada."
                 }
             )
+        }
+
+        experimental.setOnCheckedChangeListener { _, checked ->
+            val groupName = Prefs.groupName(this)
+            Prefs.setV8525ExperimentalEnabled(this, checked && groupName.isNotBlank())
+            Prefs.setStatus(this, when {
+                checked && groupName.isBlank() ->
+                    "V85.25 não ativada: configure primeiro o nome exato do grupo de teste."
+                checked -> "V85.25 experimental ativa somente em: $groupName"
+                else -> "OCR experimental desligado; permanece o reconhecedor original."
+            })
+            if (checked && groupName.isBlank()) experimental.isChecked = false
         }
 
         accessibility.setOnClickListener {

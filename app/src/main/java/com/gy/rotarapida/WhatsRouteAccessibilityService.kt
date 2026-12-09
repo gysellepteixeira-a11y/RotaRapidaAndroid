@@ -57,6 +57,9 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
     private var previousTexts: Set<String> = emptySet()
     private var previousImageFingerprints: Set<String> = emptySet()
     private var imageHintUntil = 0L
+    private var imageHintAt = 0L
+    private var lastWhatsAppEventAt = 0L
+    private var currentImageUsesExperimental = false
 
     private var lastSentSignature = ""
     private var lastSentAt = 0L
@@ -101,6 +104,18 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
     private class DiagSession(val id: Long, val path: String) {
         val startAt = SystemClock.elapsedRealtime()
+        var imageHintAt = 0L
+        var experimentalMs = 0L
+        var experimentalGeometryMs = 0L
+        var experimentalOcrMs = 0L
+        var experimentalReason = "desligado"
+        var fallbackMs = 0L
+        var fallbackStartedAt = 0L
+        var fillMs = 0L
+        var clickMs = 0L
+        var confirmationMs = 0L
+        var confirmationState = "PENDENTE"
+        var preSendRouteMessageCount = 0
         var emitted = false
         var finalState = "PENDENTE"
         var registrationDone = false
@@ -119,12 +134,20 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
     private fun diagBegin(path: String) {
         val s = DiagSession(++diagCycle, path)
+        if (path == "IMAGEM") {
+            s.imageHintAt = when {
+                imageHintAt > 0L && s.startAt - imageHintAt <= 3_000L -> imageHintAt
+                lastWhatsAppEventAt > 0L -> lastWhatsAppEventAt
+                else -> 0L
+            }
+        }
         diagSessions[s.id] = s
         diagCurrentSession = s.id
     }
 
     private fun canRelease(s: DiagSession): Boolean {
         if (!s.registrationDone) return false
+        if (s.confirmationState == "AGUARDANDO") return false
         if (s.ocrCalls.any { !it.closed }) return false
         if (s.shotCalls.any { !it.closed }) return false
         return true
@@ -182,7 +205,9 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             appendLine(
                 "etapas: conversaoBitmap=${v(s.copyMs)} | cropEscala=${v(s.cropScaleMs)} | parsing=${v(s.parseMs)}"
             )
-            appendLine("conf: totalAteCliqueAceito=${v(totalToClick)} | totalAteMarkSent=${v(totalToMark)} | confirmacaoObservavel=N/A")
+            appendLine("imagem: eventoAteDeteccao=${v(if (s.imageHintAt > 0L) s.startAt - s.imageHintAt else Long.MAX_VALUE)} | geometriaV85.25=${v(s.experimentalGeometryMs)} | experimental=${v(s.experimentalMs)} (${s.experimentalReason}) | fallback=${v(s.fallbackMs)}")
+            appendLine("experimentalOcr=${v(s.experimentalOcrMs)} | preencher=${v(s.fillMs)} | clique=${v(s.clickMs)}")
+            appendLine("envio: cliqueAceito=${v(totalToClick)} | marcaInterna=${v(totalToMark)} | confirmacao=${s.confirmationState}/${v(s.confirmationMs)}")
         }
     }
     // ================= FIM DIAGNÓSTICO =================
@@ -214,6 +239,8 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg != WHATSAPP && pkg != WHATSAPP_BUSINESS) return
+        lastWhatsAppEventAt = SystemClock.elapsedRealtime()
+        lastWhatsAppEventAt = SystemClock.elapsedRealtime()
 
         inspectImageHint(event)
 
@@ -268,6 +295,12 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             previousImageFingerprints = findImageCandidates(items)
                 .map(::imageFingerprint)
                 .toSet()
+            primed = true
+            return
+        }
+        if (Prefs.isV8525ExperimentalEnabled(this) && !isExactTargetGroup(items, group)) {
+            previousTexts = textSignatures(items)
+            previousImageFingerprints = findImageCandidates(items).map(::imageFingerprint).toSet()
             primed = true
             return
         }
@@ -350,6 +383,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         previousImageFingerprints = currentImageFingerprints
 
         if (candidate != null) {
+            currentImageUsesExperimental = Prefs.isV8525ExperimentalEnabled(this)
             diagBegin("IMAGEM")
             currentStartedAt = SystemClock.elapsedRealtime()
             processing = true
@@ -434,7 +468,8 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         }
 
         if (textHint || largeImageSource) {
-            imageHintUntil = SystemClock.elapsedRealtime() + 900L
+            imageHintAt = SystemClock.elapsedRealtime()
+            imageHintUntil = imageHintAt + 900L
         }
     }
 
@@ -605,6 +640,72 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                 if (diagS != null) diagS.cropScaleMs += diagCropElapsed
                             }
 
+                            if (currentImageUsesExperimental) {
+                                val expStart = SystemClock.elapsedRealtime()
+                                val sessionId = diagCurrentSession
+                                var experimentalReturned = false
+                                val experimentalTimeout = Runnable {
+                                    if (!experimentalReturned && processing) {
+                                        processing = false
+                                        imageFailed("V85.25 OCR não respondeu no limite. Nenhuma rota foi enviada.")
+                                    }
+                                }
+                                handler.postDelayed(experimentalTimeout, 8_000L)
+                                ExperimentalImagePipeline(recognizer).run(ocrBitmap) { result ->
+                                    if (experimentalReturned) return@run
+                                    experimentalReturned = true
+                                    handler.removeCallbacks(experimentalTimeout)
+                                    val elapsed = SystemClock.elapsedRealtime() - expStart
+                                    diagRun {
+                                        diagSessions[sessionId]?.let { session ->
+                                            session.experimentalMs += elapsed
+                                            session.experimentalGeometryMs += result.geometryMs
+                                            session.experimentalOcrMs += result.ocrMs
+                                            session.experimentalReason = result.reason
+                                        }
+                                    }
+                                    if (!processing) {
+                                        try {
+                                            if (ocrBitmap !== bitmap && !ocrBitmap.isRecycled) ocrBitmap.recycle()
+                                            if (!bitmap.isRecycled) bitmap.recycle()
+                                        } catch (_: Throwable) {}
+                                        return@run
+                                    }
+                                    val route = result.route
+                                    if (route != null) {
+                                        try {
+                                            if (ocrBitmap !== bitmap && !ocrBitmap.isRecycled) ocrBitmap.recycle()
+                                            if (!bitmap.isRecycled) bitmap.recycle()
+                                        } catch (_: Throwable) {}
+                                        if (isDuplicate(route)) {
+                                            closeImageWithoutSending("Imagem repetida ignorada.")
+                                        } else {
+                                            Prefs.setStatus(this@WhatsRouteAccessibilityService,
+                                                "V85.25: ${route.neighborhood} -> ${route.cage}. Voltando ao grupo...")
+                                            performGlobalAction(GLOBAL_ACTION_BACK)
+                                            val backSession = diagSessions[sessionId]
+                                            val backStart = SystemClock.elapsedRealtime()
+                                            backSession?.let { it.schedDelayMs += 40L; it.schedDelayCount++ }
+                                            handler.postDelayed({
+                                                backSession?.let { it.actualWaitMs += SystemClock.elapsedRealtime() - backStart; it.schedExecCount++ }
+                                                sendRouteWhenChatReady(route, 0)
+                                            }, 40L)
+                                        }
+                                    } else {
+                                        try {
+                                            if (ocrBitmap !== bitmap && !ocrBitmap.isRecycled) ocrBitmap.recycle()
+                                            if (!bitmap.isRecycled) bitmap.recycle()
+                                        } catch (_: Throwable) {}
+                                        diagRun { diagSessions[sessionId]?.fallbackStartedAt = SystemClock.elapsedRealtime() }
+                                        currentImageUsesExperimental = false
+                                        Prefs.setStatus(this@WhatsRouteAccessibilityService,
+                                            "V85.25 rejeitou (${result.reason}); usando o OCR original.")
+                                        captureAndReadImage(attempt)
+                                    }
+                                }
+                                return
+                            }
+
                             val input = InputImage.fromBitmap(ocrBitmap, 0)
 
                             Prefs.setStatus(
@@ -671,10 +772,14 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                     }
 
                                     val diagParseStart = SystemClock.elapsedRealtime()
-                                    val route = parseVisionText(
+                                    val parsedRoute = parseVisionText(
                                         visionText,
                                         ocrBitmap.height
                                     )
+                                    val ambiguousRoute = parsedRoute != null &&
+                                        isVisionRouteAmbiguous(visionText, ocrBitmap.height)
+                                    val route = if (ambiguousRoute) null else parsedRoute
+                                    if (route != null || attempt > 0) finishFallbackTiming(ocrCall.session)
                                     val diagParseElapsed = SystemClock.elapsedRealtime() - diagParseStart
                                     diagRun {
                                         val diagS = diagSessions[ocrCall.session]
@@ -731,7 +836,10 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                     } else if (attempt == 0) {
                                         Prefs.setStatus(
                                             this@WhatsRouteAccessibilityService,
-                                            "OCR 1 leu $totalLinhas linhas. Tentando leitura reforçada..."
+                                            if (ambiguousRoute)
+                                                "OCR encontrou rota ambígua. Tentando nova leitura; nenhuma mensagem enviada."
+                                            else
+                                                "OCR 1 leu $totalLinhas linhas. Tentando leitura reforçada..."
                                         )
 
                                         val diagSessRetry = diagSessions[diagCurrentSession]
@@ -754,7 +862,9 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                                         )
                                     } else {
                                         closeImageWithoutSending(
-                                            if (totalLinhas == 0) {
+                                            if (ambiguousRoute) {
+                                                "Rota ambígua após fallback; envio bloqueado."
+                                            } else if (totalLinhas == 0) {
                                                 "OCR não conseguiu ler texto na imagem."
                                             } else {
                                                 "OCR leu $totalLinhas linhas, mas não achou rota. Amostra: $amostra"
@@ -1009,7 +1119,45 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         return RouteParser.parseScreenTexts(items, screenHeight)
     }
 
+    /** Reject an OCR fallback when the chosen prioritized row has competing cages at equal distance. */
+    private fun isVisionRouteAmbiguous(visionText: Text, screenHeight: Int): Boolean {
+        val items = ArrayList<ScreenText>()
+        for (block in visionText.textBlocks) for (line in block.lines) {
+            val box = line.boundingBox ?: continue
+            items += ScreenText(line.text, box.left, box.top, box.right, box.bottom)
+            for (element in line.elements) {
+                val eb = element.boundingBox ?: continue
+                items += ScreenText(element.text, eb.left, eb.top, eb.right, eb.bottom)
+            }
+        }
+        val names = items.mapNotNull { item ->
+            val (priority, name) = RouteParser.matchPriority(item.text) ?: return@mapNotNull null
+            Triple(priority, name, item)
+        }
+        if (names.isEmpty()) return false
+        val bestPriority = names.minOf { it.first }
+        val preferred = names.filter { it.first == bestPriority }.minByOrNull { it.third.top } ?: return false
+        val samePositionNames = names.filter { it.first == bestPriority &&
+            kotlin.math.abs(it.third.centerY - preferred.third.centerY) <= 2 }
+            .map { it.second }.toSet()
+        if (samePositionNames.size > 1) return true
+
+        val cages = items.mapNotNull { item ->
+            val cage = RouteParser.extractCage(item.text) ?: return@mapNotNull null
+            cage to item
+        }
+        val tolerance = maxOf(24, (screenHeight * 0.025).toInt())
+        val nearest = cages.mapNotNull { (cage, item) ->
+            val distance = kotlin.math.abs(item.centerY - preferred.third.centerY)
+            if (distance <= tolerance) cage to distance else null
+        }
+        if (nearest.isEmpty()) return false
+        val minimum = nearest.minOf { it.second }
+        return nearest.filter { it.second == minimum }.map { it.first }.distinct().size > 1
+    }
+
     private fun closeImageWithoutSending(message: String) {
+        finishFallbackTiming(diagCurrentSession)
         backOnlyIfImageViewerOpen()
         Prefs.setStatus(this, message)
 
@@ -1033,6 +1181,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
     }
 
     private fun imageFailed(message: String) {
+        finishFallbackTiming(diagCurrentSession)
         backOnlyIfImageViewerOpen()
         Prefs.setStatus(this, message)
 
@@ -1157,6 +1306,11 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             return
         }
 
+        diagSessions[diagCurrentSession]?.preSendRouteMessageCount = items.count { item ->
+            val text = RouteParser.normalize(item.text)
+            "1347515" in text && "gaiola ${RouteParser.normalize(route.cage)}" in text
+        }
+
         val message = buildMessage(route.cage)
 
         val args = Bundle().apply {
@@ -1166,10 +1320,12 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
             )
         }
 
+        val fillStart = SystemClock.elapsedRealtime()
         val setOk = editor.node.performAction(
             AccessibilityNodeInfo.ACTION_SET_TEXT,
             args
         )
+        diagSessions[diagCurrentSession]?.let { it.fillMs += SystemClock.elapsedRealtime() - fillStart }
 
         if (!setOk) {
             processing = false
@@ -1203,8 +1359,11 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
             val newItems = collectNodeItems(newRoot)
             val send = findSendButton(newItems)
+            val clickStart = SystemClock.elapsedRealtime()
+            val clicked = send != null && clickNodeOrParent(send.node)
+            diagSessions[diagSessionId]?.let { it.clickMs += SystemClock.elapsedRealtime() - clickStart }
 
-            if (send == null || !clickNodeOrParent(send.node)) {
+            if (!clicked) {
                 processing = false
                 diagRun {
                     val s = diagSessions[diagSessionId]
@@ -1217,8 +1376,12 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
 
             diagRun {
                 val s = diagSessions[diagSessionId]
-                if (s != null) s.clickAcceptedAt = SystemClock.elapsedRealtime()
+                if (s != null) {
+                    s.clickAcceptedAt = SystemClock.elapsedRealtime()
+                    s.confirmationState = "AGUARDANDO"
+                }
             }
+            pollSendConfirmation(route, diagSessionId, SystemClock.elapsedRealtime(), 0)
             markSent(route)
         }, SEND_BUTTON_DELAY_MS)
     }
@@ -1231,6 +1394,8 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         }
         lastSentSignature = "${route.priorityIndex}:${route.cage}"
         lastSentAt = SystemClock.elapsedRealtime()
+        Prefs.setLastSent(this, lastSentSignature, System.currentTimeMillis())
+        Prefs.markRouteSent(this, lastSentSignature, System.currentTimeMillis())
 
         val elapsed = if (currentStartedAt > 0L) {
             SystemClock.elapsedRealtime() - currentStartedAt
@@ -1264,10 +1429,45 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         }, 220L)
     }
 
+    private fun pollSendConfirmation(route: RouteResult, sessionId: Long, startedAt: Long, attempt: Int) {
+        val expected = "1347515" to "gaiola ${RouteParser.normalize(route.cage)}"
+        val items = rootInActiveWindow?.let(::collectNodeItems).orEmpty()
+        val session = diagSessions[sessionId]
+        val observedCount = items.count { item ->
+            val text = RouteParser.normalize(item.text)
+            expected.first in text && expected.second in text
+        }
+        val observed = observedCount > (session?.preSendRouteMessageCount ?: 0)
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        if (observed || attempt >= 12) {
+            session?.let {
+                it.confirmationMs = elapsed
+                it.confirmationState = if (observed) "CONFIRMADO_NA_TELA" else "NAO_OBSERVAVEL"
+                if (it.emitted) diagEmit(sessionId, it.finalState)
+            }
+            return
+        }
+        handler.postDelayed({ pollSendConfirmation(route, sessionId, startedAt, attempt + 1) }, 150L)
+    }
+
     private fun isDuplicate(route: RouteResult): Boolean {
         val signature = "${route.priorityIndex}:${route.cage}"
-        return signature == lastSentSignature &&
-            SystemClock.elapsedRealtime() - lastSentAt < DEDUP_MS
+        if (signature == lastSentSignature &&
+            SystemClock.elapsedRealtime() - lastSentAt in 0 until DEDUP_MS) return true
+        val routeAge = System.currentTimeMillis() - Prefs.routeSentAt(this, signature)
+        if (routeAge in 0..DEDUP_MS) return true
+        val persisted = Prefs.lastSent(this)
+        val age = System.currentTimeMillis() - persisted.second
+        return persisted.first == signature && age in 0..DEDUP_MS
+    }
+
+    private fun finishFallbackTiming(sessionId: Long) {
+        diagSessions[sessionId]?.let { session ->
+            if (session.fallbackStartedAt > 0L) {
+                session.fallbackMs += (SystemClock.elapsedRealtime() - session.fallbackStartedAt)
+                session.fallbackStartedAt = 0L
+            }
+        }
     }
 
     private fun buildMessage(cage: String): String =
@@ -1288,6 +1488,18 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         return items.any { item ->
             item.rect.top <= topLimit &&
                 RouteParser.normalize(item.text).contains(target)
+        }
+    }
+
+    private fun isExactTargetGroup(items: List<NodeItem>, wanted: String): Boolean {
+        val target = RouteParser.normalize(wanted)
+        if (target.isBlank()) return false
+        val screenHeight = resources.displayMetrics.heightPixels
+        val topLimit = (screenHeight * 0.25).toInt()
+        return items.any { item ->
+            item.rect.top <= topLimit && item.text.split('|').any {
+                RouteParser.normalize(it) == target
+            }
         }
     }
 

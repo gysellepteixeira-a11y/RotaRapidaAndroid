@@ -83,6 +83,9 @@ object RouteParser {
         return null
     }
 
+    /** Exposes the current production priority order to the experimental image path. */
+    fun matchPriority(text: String): Pair<Int, String>? = priorityFor(text)
+
     /**
      * Primeiro tenta o caso ideal: cada linha contém gaiola + bairro.
      * Isso é o que normalmente acontece quando o WhatsApp expõe a mensagem

@@ -14,7 +14,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Rota Rápida"
+            android:text="Rota Rápida V85.25 TESTE WHATSAPP"
             android:textSize="26sp"
             android:textStyle="bold" />
 
@@ -22,7 +22,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Teste Android: lê rota em texto direto da tela e usa OCR local para rota em imagem."
+            android:text="Build experimental isolado. A automação atua apenas no nome exato do grupo configurado abaixo."
             android:textSize="15sp" />
 
         <com.google.android.material.textfield.TextInputLayout
@@ -44,6 +44,19 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:text="Salvar grupo" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchV8525Experimental"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Ativar OCR experimental V85.25 neste grupo" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Desligado: usa o reconhecedor original. Se o seletor novo rejeitar ou achar ambiguidade, o original é tentado como fallback."
+            android:textSize="13sp" />
 
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchEnabled"
@@ -74,6 +87,22 @@
             android:text="Aguardando configuração."
             android:textIsSelectable="true"
             android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Diagnóstico recente"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/textDiagnostics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Sem execuções registradas."
+            android:textIsSelectable="true"
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="wrap_content"

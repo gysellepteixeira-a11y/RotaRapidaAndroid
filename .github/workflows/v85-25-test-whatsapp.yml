@@ -1,0 +1,36 @@
+name: V85.25 Teste WhatsApp · APK isolado
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/v85.25-whatsapp-test
+    paths:
+      - 'app/**'
+      - '.github/workflows/v85-25-test-whatsapp.yml'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Testes unitários e APK experimental
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v85.25-teste-whatsapp-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

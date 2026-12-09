@@ -25,8 +25,11 @@ class PickerFlowTest {
     private fun views(v:View):List<View> = listOf(v) + if(v is ViewGroup)
         (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
     private fun waitText(query:BySelector):UiObject2 =
-        requireNotNull(device.wait(Until.findObject(query),12000)) { "Missing $query in ${device.currentPackageName}" }
-    private fun tap(text:String) = waitText(By.text(text)).click()
+        requireNotNull(device.wait(Until.findObject(query),12000)) {
+            val visible=device.findObjects(By.text(Pattern.compile(".+"))).map { it.text }
+            "Missing $query in ${device.currentPackageName}; visible=$visible"
+        }
+    private fun tapFiles() = waitText(By.res(pkg,"select_documents")).click()
     private fun createImage(name:String):android.net.Uri {
         val resolver=inst.targetContext.contentResolver
         val values=ContentValues().apply {
@@ -46,9 +49,10 @@ class PickerFlowTest {
 
     @Test fun openNativeGalleryCancelAndExplainEmptySelection() {
         ActivityScenario.launch(PairActivity::class.java).use { scenario ->
-            val bounds=waitText(By.text("Selecionar imagens")).visibleBounds
+            val galleryButton=By.res(pkg,"select_gallery")
+            val bounds=waitText(galleryButton).visibleBounds
             assertTrue(device.click(bounds.centerX(),bounds.centerY()))
-            assertTrue(device.wait(Until.gone(By.pkg(pkg).text("Selecionar imagens")),10000))
+            assertTrue(device.wait(Until.gone(galleryButton),10000))
             assertNotEquals(pkg,device.currentPackageName)
             device.pressBack()
             waitText(By.textContains("Seleção cancelada"))
@@ -60,6 +64,22 @@ class PickerFlowTest {
         }
     }
 
+    @Test fun unavailableGalleryShowsRecoveryAtSelectionControls() {
+        ActivityScenario.launch(PairActivity::class.java).use {
+            val monitor=object:android.app.Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent:android.content.Intent):android.app.Instrumentation.ActivityResult? {
+                    throw android.content.ActivityNotFoundException("No picker in this test")
+                }
+            }
+            inst.addMonitor(monitor)
+            try {
+                waitText(By.res(pkg,"select_gallery")).click()
+                waitText(By.textContains("0 imagens selecionadas\nNão foi possível abrir Galeria"))
+                assertTrue(waitText(By.res(pkg,"select_documents")).isEnabled)
+            } finally { inst.removeMonitor(monitor) }
+        }
+    }
+
     @Test fun nativeDocumentsReturnsOneThenTwoImagesAndKeepsDraftOnCancel() {
         val first="lab-first-2438.jpg"
         val second="lab-second-2439.jpg"
@@ -67,7 +87,7 @@ class PickerFlowTest {
         try {
             ActivityScenario.launch(PairActivity::class.java).use { scenario ->
                 fun file(name:String)=waitText(By.text(Pattern.compile(Pattern.quote(name.substringBeforeLast('.'))+"(?:\\.jpg)?")))
-                tap("Selecionar em Arquivos")
+                tapFiles()
                 file(first).click()
                 waitText(By.text("1 imagem selecionada"))
                 scenario.onActivity { a ->
@@ -76,12 +96,13 @@ class PickerFlowTest {
                     assertTrue(items.filterIsInstance<TextView>().any { it.text.contains("$first — falta o gabarito") })
                     items.filterIsInstance<EditText>().single { it.text.contains(first) }.setText("$first|-")
                 }
-                tap("Selecionar em Arquivos")
+                tapFiles()
                 file(first).longClick()
                 file(second).click()
                 waitText(By.text(Pattern.compile("(?i)open|select|done"))).click()
                 waitText(By.text("2 imagens selecionadas"))
-                tap("Selecionar em Arquivos")
+                tapFiles()
+                assertTrue(device.wait(Until.gone(By.res(pkg,"select_documents")),10000))
                 device.pressBack()
                 waitText(By.textContains("2 imagens selecionadas\nSeleção cancelada"))
                 scenario.recreate()

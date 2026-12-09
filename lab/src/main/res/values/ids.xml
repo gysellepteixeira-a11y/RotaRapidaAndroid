@@ -1,0 +1,4 @@
+<resources>
+    <item name="select_gallery" type="id"/>
+    <item name="select_documents" type="id"/>
+</resources>

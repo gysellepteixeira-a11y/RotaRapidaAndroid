@@ -69,7 +69,9 @@ class PairActivity : ComponentActivity() {
         fun label(s:String) = TextView(this).apply { text=s; panel.addView(this) }
         fun button(s:String) = Button(this).apply { text=s; panel.addView(this) }
         select=button("Selecionar imagens")
+        select.id=com.gy.rotarapida.lab.R.id.select_gallery
         filesButton=button("Selecionar em Arquivos")
+        filesButton.id=com.gy.rotarapida.lab.R.id.select_documents
         selectionState=label("")
         showSelection()
         select.setOnClickListener {

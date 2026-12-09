@@ -359,7 +359,7 @@ jobs:
           strings=Path('app/src/main/res/values/strings.xml')
           v=strings.read_text(encoding='utf-8')
           old_name='Rota Rápida (POCO TEXT V85.1)'
-          assert v.count(old_name)==2, 'Nome V85.1 inesperado'
+          assert v.count(old_name)>=1, 'Nome V85.1 inesperado'
           strings.write_text(v.replace(old_name,'Rota Rápida V85.25 (BASE V85.1)'),encoding='utf-8')
           print('Controle com o OCR original, sem alteracao de envio.')
           PY

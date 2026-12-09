@@ -2312,6 +2312,11 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                     val ocrFinishedAt = SystemClock.elapsedRealtime()
                     traceOcrMsV67+=(ocrFinishedAt-traceOcrStartV67).coerceAtLeast(0L)
                     if (fallbackStarted > 0L) {
+                        Prefs.recordExperimentalOcrResult(
+                            this,
+                            Prefs.experimentalOcrResult(this) +
+                                " | OCRfallbackV85.1=${(ocrFinishedAt-fallbackStarted).coerceAtLeast(0L)}ms"
+                        )
                         Prefs.appendExperimentalDiagnostic(
                             this,
                             "OCRfallbackV85.1=${(ocrFinishedAt-fallbackStarted).coerceAtLeast(0L)}ms " +
@@ -2373,6 +2378,14 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                         RouteParser.normalize(route.neighborhood).contains("rosar") &&
                         route.cage.equals("b03", ignoreCase = true)
                     val fallback = route == null || forceOriginal
+                    Prefs.recordExperimentalOcrResult(
+                        this,
+                        "executado=true | geometria=${result.geometryMs}ms " +
+                            "OCRexperimental=${result.ocrMs}ms | totalExperimental=${experimentalElapsed}ms " +
+                            "fallback=${if (fallback) "OCR_V85.1" else "nao"} | " +
+                            "motivo=${if (forceOriginal) "ROSARIO_B03" else result.reason} | " +
+                            "rota=${route?.neighborhood.orEmpty()}->${route?.cage.orEmpty()}"
+                    )
                     Prefs.appendExperimentalDiagnostic(
                         this,
                         "Imagem=${currentImageWallTimeMs} geometria=${result.geometryMs}ms " +
@@ -2405,6 +2418,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
                     !Prefs.isEnabled(this) -> "BLOQUEADO: automação desativada."
                     else -> "BLOQUEADO: procura de rotas desarmada."
                 }
+                Prefs.recordExperimentalOcrResult(this, "executado=false | " + reason)
                 Prefs.appendExperimentalDiagnostic(this, reason)
                 try { if (!filteredBitmap.isRecycled) filteredBitmap.recycle() } catch (_: Throwable) {}
                 finishFileOnlyFailure(reason)
@@ -6130,6 +6144,7 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
     }
 
     private fun idBegin(start:Long, found:Long, mediaMs:Long, height:Int){
+        Prefs.clearExperimentalOcrResult(this)
         idOn=true; idStart=start; idMediaFound=found; idMediaStore=mediaMs; idHeight=height
         idDecode=0; idScan=0; idBairro=0; idBairroOcr=0; idCage=0; idCageOcr=0; idRoute=0
         idSend=0; idSendCollect=0; idEditor=0; idSet=0; idFilled=0; idReady=0; idReadyFound=0; idReadyPoll=0
@@ -6255,7 +6270,9 @@ class WhatsRouteAccessibilityService : AccessibilityService() {
         if(!idOn) return
         if(idConfirmed==0L) idConfirmed=SystemClock.elapsedRealtime()
         val x=buildString{
-            appendLine("===== DIAGNOSTICO IMAGEM v19 | V66.4 ROSARIO ONLY + V66 HYBRID CAGE + OCR WARM + V64 AGENCY ANCHOR + V48 EDITOR FAST PATH + V47 CLEAN FAST =====")
+            appendLine("===== DIAGNOSTICO IMAGEM V85.25 | OCR EXPERIMENTAL + BASE V85.1 =====")
+            appendLine("V85.25 MOTOR | " + Prefs.experimentalOcrResult(this@WhatsRouteAccessibilityService).ifBlank { "NAO_REGISTRADO: caminho experimental nao confirmado" })
+            appendLine("V85.1 LEGADO | os campos V67-V84 abaixo podem refletir fallback; nao comprovam OCR experimental")
             appendLine("[+0ms] MediaStore watcher")
             appendLine("[${idA(idMediaFound)}] Imagem localizada | MediaStore=${idMediaStore}ms | h=${idHeight}px")
             if(idBairro>0L) appendLine("[${idA(idBairro)}] Bairro: $idNeighborhood | OCR=${idBairroOcr}ms | decode=${idDecode}ms | scan=${idScan}ms")

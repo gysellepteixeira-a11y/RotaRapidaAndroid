@@ -20,6 +20,7 @@ object Prefs {
     private const val KEY_SPEED_DIAGNOSTIC = "speed_diagnostic"
     private const val KEY_SPEED_DIAGNOSTIC_ACTIVE = "speed_diagnostic_active"
     private const val KEY_SPEED_DIAGNOSTIC_START = "speed_diagnostic_start"
+    private const val KEY_V8525_OCR_RESULT = "v8525_ocr_result"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -126,6 +127,19 @@ object Prefs {
     fun setSpeedDiagnosticReport(context: Context, value: String) {
         prefs(context).edit().putString(KEY_SPEED_DIAGNOSTIC, value).putBoolean(KEY_SPEED_DIAGNOSTIC_ACTIVE, false).apply()
     }
+
+    // Separate snapshot: the legacy V85.1 report overwrites speed_diagnostic at confirmation.
+    // Keep the experimental result outside that key and merge it into the final report.
+    fun clearExperimentalOcrResult(context: Context) {
+        prefs(context).edit().remove(KEY_V8525_OCR_RESULT).apply()
+    }
+
+    fun recordExperimentalOcrResult(context: Context, line: String) {
+        prefs(context).edit().putString(KEY_V8525_OCR_RESULT, line).apply()
+    }
+
+    fun experimentalOcrResult(context: Context): String =
+        prefs(context).getString(KEY_V8525_OCR_RESULT, "").orEmpty()
 
     fun appendExperimentalDiagnostic(context: Context, line: String) {
         val p = prefs(context)

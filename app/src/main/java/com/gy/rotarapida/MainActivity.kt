@@ -252,6 +252,10 @@ class MainActivity : AppCompatActivity() {
 
         save.setOnClickListener {
             Prefs.setGroupName(this, group.text?.toString().orEmpty())
+            if (Prefs.groupName(this).isBlank() && Prefs.isEnabled(this)) {
+                Prefs.setEnabled(this, false)
+                enabled.isChecked = false
+            }
             Prefs.setStatus(
                 this,
                 if (Prefs.groupName(this).isBlank())
@@ -262,15 +266,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         enabled.setOnCheckedChangeListener { _, checked ->
+            if (checked && Prefs.groupName(this).isBlank()) {
+                Prefs.setEnabled(this, false)
+                Prefs.setStatus(
+                    this,
+                    "BLOQUEADO: configure e salve o nome exato do grupo de testes antes de ativar."
+                )
+                enabled.isChecked = false
+                status.text = Prefs.status(this)
+                return@setOnCheckedChangeListener
+            }
             Prefs.setEnabled(this, checked)
             Prefs.setStatus(
                 this,
-                when {
-                    checked ->
-                        "Automação ligada somente no grupo configurado."
-                    else ->
-                        "Automação desligada."
-                }
+                if (checked) "Automação ligada somente no grupo configurado."
+                else "Automação desligada."
             )
         }
 

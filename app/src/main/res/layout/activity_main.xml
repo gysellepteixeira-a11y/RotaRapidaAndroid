@@ -29,6 +29,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
+            android:visibility="gone"
             android:hint="Nome exato do grupo do WhatsApp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -43,6 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:visibility="gone"
             android:text="Salvar grupo" />
 
         <androidx.appcompat.widget.SwitchCompat
@@ -52,12 +54,26 @@
             android:layout_marginTop="16dp"
             android:text="Automação ativa" />
 
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchFloatingOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Mostrar botão flutuante" />
+
         <Button
             android:id="@+id/buttonAccessibility"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="Abrir Acessibilidade do Android" />
+
+        <Button
+            android:id="@+id/buttonSearchAgain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="PROCURAR NOVAMENTE" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -79,22 +95,159 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Prioridade"
+            android:text="Bairros / Prioridade"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="A ordem define a prioridade. Edite o nome ou use as setas para mover."
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/neighborhoodList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/buttonAddNeighborhood"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="+ Adicionar bairro" />
+
+        <Button
+            android:id="@+id/buttonSaveNeighborhoods"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="1. Valparaiso&#10;2. Colina de Laranjeiras&#10;3. Praia da Baleia&#10;4. Morada de Laranjeiras&#10;5. Eurico&#10;6. Manoel Plaza&#10;7. Rosario&#10;8. Helio Ferraz&#10;9. Parque Residencial Laranjeiras&#10;10. Barcelona&#10;11. Maringa"
-            android:textSize="14sp" />
+            android:text="Salvar bairros" />
+
+        <Button
+            android:id="@+id/buttonRestoreNeighborhoods"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Restaurar bairros padrão" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Mensagem"
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="Mensagem enviada:&#10;Felipe lima de Castilho&#10;1347515&#10;Passeio&#10;Gaiola: g03"
+            android:layout_marginTop="4dp"
+            android:text="Nome, ID e Modal são editáveis. A Gaiola é preenchida automaticamente."
+            android:textSize="13sp" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="Nome">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/editMessageName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="ID">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/editMessageId"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="Modal">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/editMessageModal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <Button
+            android:id="@+id/buttonSaveMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Salvar mensagem" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Prévia"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/textMessagePreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Nome:&#10;ID:&#10;Modal:&#10;Gaiola: [automática]"
+            android:textIsSelectable="true"
             android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/textLastMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="Mensagem enviada:&#10;Nenhuma rota enviada ainda."
+            android:textIsSelectable="true"
+            android:textSize="14sp" />
+
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Diagnóstico de velocidade da última imagem"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/textSpeedDiagnostic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Nenhum diagnóstico de imagem ainda."
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/buttonCopyDiagnostic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="COPIAR DIAGNÓSTICO" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchIncludeFake"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Incluir FAKE VOLUMOSO (MOTO sempre ignorada)" />
 
     </LinearLayout>
 </ScrollView>

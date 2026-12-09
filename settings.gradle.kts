@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "RotaRapida"
 include(":app")
+include(":lab")

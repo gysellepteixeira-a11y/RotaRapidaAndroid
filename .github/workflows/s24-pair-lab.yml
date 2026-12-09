@@ -1,0 +1,20 @@
+name: S24 V85.25 paired OCR
+on:
+  push:
+    branches: [experiment/s24-v8525-ocr-pair]
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.10.2'}
+      - run: gradle :lab:testReleaseUnitTest :lab:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S24-OCR-AB
+          path: lab/build/outputs/apk/release/*.apk
+          if-no-files-found: error
